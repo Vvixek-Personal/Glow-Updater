@@ -69,3 +69,10 @@ If the original signing keystore used to build the currently installed APK is **
    - Configure a permanent release keystore in GitHub Secrets first.
    - Publish a new signed release with that permanent keystore.
    - On affected devices: **back up user data**, uninstall the old incompatible build **once**, and install the new permanently signed build. All future updates will work seamlessly.
+
+
+## Automatic 15-day release checks
+
+The repository workflow checks for a release on the 1st and 16th of each month. It compares Android source/build files with the latest published GitHub Release and publishes only when source changes exist and at least 15 days have elapsed since that release. Pushes and pull requests still run the normal test/debug build; a scheduled run with no eligible source changes exits without publishing an APK.
+
+A manual workflow run can publish immediately. Leave the release tag blank to let the workflow generate a versioned tag automatically. Every release uses a higher CI-derived `versionCode` and the same persistent signing secrets described above.
