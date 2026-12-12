@@ -115,3 +115,18 @@ Never commit keystores or signing passwords to GitHub.
 ## License
 
 Copyright © Glow Labs — Vivek Singh.
+
+
+---
+
+## Automatic APK Builds & Releases
+
+The `.github/workflows/android-ci.yml` workflow builds and tests the app on pushes and pull requests. It also checks on the **1st and 16th of each month** (approximately every 15 days). A scheduled signed release is created only when Android source/build files have changed since the previous GitHub Release and at least 15 days have passed.
+
+Manual releases remain available by pushing a `v*` tag or running the workflow from **Actions → Android CI & Verified Release → Run workflow**. A manual run without a tag generates one automatically.
+
+### Release signing secrets
+
+The release job uses the persistent signing secrets documented in [SIGNING_AND_RELEASES.md](docs/SIGNING_AND_RELEASES.md). It refuses to publish with a temporary key and checks the APK certificate against the pinned fingerprint and previous release. Keep the same keystore for every version.
+
+The workflow sets a monotonically increasing `versionCode` and matching `versionName` from the GitHub Actions run number, so newly published APKs can be accepted as updates by Android.
