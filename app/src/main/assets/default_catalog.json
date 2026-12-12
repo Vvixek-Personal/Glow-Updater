@@ -1,19 +1,19 @@
 {
   "catalogVersion": 1,
   "organization": "Glow Labs",
-  "updatedAt": "2026-12-12T00:00:00Z",
+  "updatedAt": "2026-12-13T00:00:00Z",
   "apps": [
     {
       "name": "Glow Updater",
       "packageName": "com.glowlabs.updater",
-      "owner": "glowlabs",
-      "repo": "glow-updater",
+      "owner": "Vvixek-Personal",
+      "repo": "Glow-Updater",
       "channel": "stable",
       "enabled": true,
-      "description": "Self-hosted GitHub Releases update manager by Glow Labs.",
+      "description": "Self-updating Glow Labs Android app, distributed through this repository's verified GitHub Releases.",
       "expectedSha256": null,
       "iconUrl": null,
-      "verifiedIdentifiers": false
+      "verifiedIdentifiers": true
     },
     {
       "name": "LUMA",
