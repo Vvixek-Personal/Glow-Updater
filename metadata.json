@@ -1,0 +1,6 @@
+{
+  "name": "Glow Updater",
+  "description": "A GitHub Releases-powered Android app update manager by Glow Labs with automatic package discovery, APK signature verification, background checks, and seamless installation.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

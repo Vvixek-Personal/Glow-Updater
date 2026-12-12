@@ -1,11 +1,91 @@
-<div align="center">
+# Glow Updater
 
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
+**Author:** Vivek Singh — **Glow Labs**  
+**Application ID:** `com.glowlabs.updater`
 
-  <h1>Built with AI Studio</h2>
+Glow Updater is a native Android application update manager powered by **GitHub Releases**. It gives users a clean, iOS-inspired update hub for installed Glow Labs applications and any custom public GitHub repository distributing signed APK assets.
 
-  <p>The fastest path from prompt to production with Gemini.</p>
+> **Install an app once. Glow Updater handles update discovery, verification, and guided installation from then on.**
 
-  <a href="https://aistudio.google.com/apps">Start building</a>
+---
 
-</div>
+## Features
+
+- **Automatic Installed-App Discovery** — Matches installed packages against a central Glow Labs catalog using targeted Android 11+ (`<queries>`) package visibility.
+- **GitHub Releases Integration** — Checks public repositories with conditional HTTP **ETags** (`If-None-Match`), rate-limit header awareness (`X-RateLimit-Remaining`, `X-RateLimit-Reset`), and prerelease channel opt-in.
+- **APK Security & Verification Pipeline** — Before launching Android's installer, every downloaded APK is verified for:
+  - Valid archive parsing
+  - Exact package ID match
+  - Downgrade rejection via `versionCode`
+  - Signing-certificate SHA-256 compatibility (including API 28+ signing-key rotation lineage)
+  - Optional catalog pinned certificate fingerprint
+  - Published SHA-256 checksum from release notes or `.sha256` sidecar assets
+- **Update All Queue** — Downloads and verifies multiple available updates sequentially with per-app progress, speed, ETA, cancellation, and retry.
+- **User-Confirmed Android Installation** — Uses Android's `PackageInstaller` session API with explicit user confirmation. Never installs silently or weakens Android security.
+- **Background Update Checks** — Configurable periodic WorkManager scheduling (6h / 12h / Daily / Weekly) respecting network constraints and battery state.
+- **Persistent Local Storage** — Room database stores monitored apps, cached releases, download history, activity timeline, and HTTP ETag cache; DataStore manages user preferences.
+- **Remote Catalog Management** — Versioned HTTPS JSON catalog with optional SHA-256 integrity verification and safe fallback caching.
+
+---
+
+## Technology Stack
+
+- **Kotlin** + **Jetpack Compose** (Material 3 customized with an iOS-inspired design system)
+- **Bundled Typography:** Inter & JetBrains Mono
+- **Networking:** Retrofit 2, OkHttp 4, Moshi (KSP codegen)
+- **Persistence:** Room 2.7 (KSP), DataStore Preferences
+- **Background Work:** AndroidX WorkManager
+- **Platform APIs:** `PackageManager`, `PackageInstaller`, `FileProvider`, `NotificationManager`
+
+---
+
+## Initial Catalog Configuration
+
+The bundled catalog (`app/src/main/assets/default_catalog.json`) prepares entries for:
+- **LUMA**
+- **Financer Pro**
+- **WideQR Scanner**
+- **Glow Updater**
+
+> **Important:** Placeholder package IDs and repository names are flagged with `"verifiedIdentifiers": false`. Replace them with your actual production `applicationId`, GitHub `owner/repo`, and optional release signing-certificate SHA-256 fingerprint before publishing. You can also edit or add repositories directly inside the app via **Apps → +**.
+
+---
+
+## Architecture
+
+See [ARCHITECTURE.md](ARCHITECTURE.md) for the module overview and security verification flow.
+
+---
+
+## Building & Release Signing
+
+```bash
+# Debug APK
+./gradlew :app:assembleDebug
+
+# Unit & Robolectric Tests
+./gradlew :app:testDebugUnitTest
+
+# Signed Release APK (supply credentials via environment variables)
+KEYSTORE_PATH=/path/to/upload.jks \
+STORE_PASSWORD=... \
+KEY_PASSWORD=... \
+./gradlew :app:assembleRelease
+```
+
+Never commit keystores or signing passwords to GitHub.
+
+---
+
+## Security & Distribution Notes
+
+- **No embedded GitHub tokens:** Only public repositories are queried directly from the device.
+- **Package visibility:** Uses targeted `<queries>` declarations in `AndroidManifest.xml` rather than `QUERY_ALL_PACKAGES` by default.
+- **`REQUEST_INSTALL_PACKAGES`:** Required for direct third-party APK update handoff via `PackageInstaller`. If distributing on Google Play, review Play's restricted-permission policy for self-updating/app-installer apps.
+- **WorkManager timing:** Periodic checks are best-effort and may be deferred by Android Doze and battery optimization.
+
+---
+
+## License
+
+Copyright © Glow Labs — Vivek Singh.

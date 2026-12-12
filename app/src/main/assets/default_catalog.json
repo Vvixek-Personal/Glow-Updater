@@ -1,0 +1,55 @@
+{
+  "catalogVersion": 1,
+  "organization": "Glow Labs",
+  "updatedAt": "2026-12-12T00:00:00Z",
+  "apps": [
+    {
+      "name": "Glow Updater",
+      "packageName": "com.glowlabs.updater",
+      "owner": "glowlabs",
+      "repo": "glow-updater",
+      "channel": "stable",
+      "enabled": true,
+      "description": "Self-hosted GitHub Releases update manager by Glow Labs.",
+      "expectedSha256": null,
+      "iconUrl": null,
+      "verifiedIdentifiers": false
+    },
+    {
+      "name": "LUMA",
+      "packageName": "com.glowlabs.luma",
+      "owner": "glowlabs",
+      "repo": "luma-android",
+      "channel": "stable",
+      "enabled": true,
+      "description": "Configure the actual applicationId and GitHub repository before production release.",
+      "expectedSha256": null,
+      "iconUrl": null,
+      "verifiedIdentifiers": false
+    },
+    {
+      "name": "Financer Pro",
+      "packageName": "com.glowlabs.financerpro",
+      "owner": "glowlabs",
+      "repo": "financer-pro-android",
+      "channel": "stable",
+      "enabled": true,
+      "description": "Configure the actual applicationId and GitHub repository before production release.",
+      "expectedSha256": null,
+      "iconUrl": null,
+      "verifiedIdentifiers": false
+    },
+    {
+      "name": "WideQR Scanner",
+      "packageName": "com.glowlabs.wideqr",
+      "owner": "glowlabs",
+      "repo": "wideqr-scanner-android",
+      "channel": "stable",
+      "enabled": true,
+      "description": "Configure the actual applicationId and GitHub repository before production release.",
+      "expectedSha256": null,
+      "iconUrl": null,
+      "verifiedIdentifiers": false
+    }
+  ]
+}

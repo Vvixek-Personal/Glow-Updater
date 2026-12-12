@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Glow Updater</string>
+    <string name="org_name">Glow Labs</string>
+    <string name="developer_name">Vivek Singh</string>
+    <string name="nav_updates">Updates</string>
+    <string name="nav_apps">Apps</string>
+    <string name="nav_activity">Activity</string>
+    <string name="nav_settings">Settings</string>
+    <string name="notification_channel_updates_name">App Updates</string>
+    <string name="notification_channel_updates_desc">Notifications when new GitHub releases are available for your installed apps.</string>
+    <string name="notification_channel_downloads_name">Downloads</string>
+    <string name="notification_channel_downloads_desc">Progress and completion notifications for APK update downloads.</string>
+    <string name="action_check_now">Check Now</string>
+    <string name="action_update_all">Update All</string>
+    <string name="action_update">Update</string>
+    <string name="action_install_now">Install Now</string>
+    <string name="action_retry">Retry</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_get_started">Get Started</string>
+    <string name="action_add_repo">Add Repository</string>
+    <string name="cd_app_icon">Application icon</string>
+    <string name="cd_refresh">Refresh updates</string>
+    <string name="cd_add_app">Add custom repository</string>
+    <string name="cd_back">Navigate back</string>
+    <string name="cd_verified_badge">APK signature verified</string>
+    <string name="cd_warning_badge">Verification warning</string>
+    <string name="cd_onboarding_hero">Glow Updater connected app tiles illustration</string>
+    <string name="cd_all_uptodate_hero">All applications are up to date illustration</string>
+</resources>
