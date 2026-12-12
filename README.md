@@ -129,4 +129,4 @@ Manual releases remain available by pushing a `v*` tag or running the workflow f
 
 The release job uses the persistent signing secrets documented in [SIGNING_AND_RELEASES.md](docs/SIGNING_AND_RELEASES.md). It refuses to publish with a temporary key and checks the APK certificate against the pinned fingerprint and previous release. Keep the same keystore for every version.
 
-The workflow sets a monotonically increasing `versionCode` and matching `versionName` from the GitHub Actions run number, so newly published APKs can be accepted as updates by Android.
+The workflow sets a monotonically increasing `versionCode` from the GitHub Actions run number and derives `versionName` from the generated or manually supplied release tag, so newly published APKs can be accepted as updates by Android.
