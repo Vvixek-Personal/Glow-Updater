@@ -141,7 +141,7 @@ class ApkVerifier(
                         apkVersionCode = apkVersionCode,
                         apkSignerSha256 = apkSigner,
                         installedSignerSha256 = installed.signerSha256,
-                        message = "Signing certificate mismatch. Android will reject this update to protect your app."
+                        message = "Signing certificate mismatch. This APK was signed with a different key than the installed app—likely a temporary CI debug key. Rebuild with the original persistent keystore, or back up data and reinstall once with the permanent release key."
                     )
                 }
             }
@@ -162,7 +162,7 @@ class ApkVerifier(
                     apkVersionCode = apkVersionCode,
                     apkSignerSha256 = apkSigner,
                     installedSignerSha256 = installed?.signerSha256,
-                    message = "APK signing certificate does not match the trusted Glow Labs catalog fingerprint."
+                    message = "APK signing certificate does not match the pinned release fingerprint. Publishing aborted or incompatible keystore used."
                 )
             }
         }

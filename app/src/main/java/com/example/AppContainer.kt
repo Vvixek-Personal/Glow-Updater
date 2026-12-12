@@ -28,6 +28,10 @@ class AppContainer(context: Context) {
         Moshi.Builder().build()
     }
 
+    val secureTokenStore: com.example.data.preferences.SecureTokenStore by lazy {
+        com.example.data.preferences.SecureTokenStore(appContext)
+    }
+
     val okHttpClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
             .connectTimeout(20, TimeUnit.SECONDS)
@@ -36,10 +40,18 @@ class AppContainer(context: Context) {
             .followRedirects(true)
             .followSslRedirects(true)
             .addInterceptor { chain ->
-                val req = chain.request().newBuilder()
+                val original = chain.request()
+                val host = original.url.host
+                val token = secureTokenStore.getToken()
+                val isGitHubHost = host.equals("api.github.com", ignoreCase = true) ||
+                    host.equals("raw.githubusercontent.com", ignoreCase = true) ||
+                    host.equals("github.com", ignoreCase = true)
+                val builder = original.newBuilder()
                     .header("User-Agent", "GlowUpdater/${BuildConfig.VERSION_NAME} (Glow Labs)")
-                    .build()
-                chain.proceed(req)
+                if (isGitHubHost && !token.isNullOrBlank() && original.header("Authorization") == null) {
+                    builder.header("Authorization", "Bearer $token")
+                }
+                chain.proceed(builder.build())
             }
             .build()
     }
@@ -51,6 +63,10 @@ class AppContainer(context: Context) {
             .addConverterFactory(MoshiConverterFactory.create(moshi))
             .build()
             .create(GitHubApiService::class.java)
+    }
+
+    val discoveryEngine: com.example.data.remote.GitHubDiscoveryEngine by lazy {
+        com.example.data.remote.GitHubDiscoveryEngine(gitHubApiService)
     }
 
     val preferencesRepository: UserPreferencesRepository by lazy {
@@ -86,6 +102,8 @@ class AppContainer(context: Context) {
             context = appContext,
             database = database,
             apiService = gitHubApiService,
+            discoveryEngine = discoveryEngine,
+            secureTokenStore = secureTokenStore,
             moshi = moshi,
             catalogManager = catalogManager,
             discoveryService = discoveryService,

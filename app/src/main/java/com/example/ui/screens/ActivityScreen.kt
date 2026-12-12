@@ -10,12 +10,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CloudDownload
@@ -25,6 +26,7 @@ import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -38,6 +40,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.local.ActivityLogEntity
 import com.example.data.local.DownloadRecordEntity
@@ -95,14 +98,11 @@ fun ActivityScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
+                        Text("Activity", style = MaterialTheme.typography.displaySmall)
                         Text(
-                            text = "Activity",
-                            style = MaterialTheme.typography.displaySmall
-                        )
-                        Text(
-                            text = "${storageInfo.apkCount} cached APK(s) • ${Formatters.formatBytes(storageInfo.totalBytes)}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            text = "${storageInfo.apkCount} cached APK(s) · ${Formatters.formatBytes(storageInfo.totalBytes)}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = GlowTheme.colors.textTertiary
                         )
                     }
                     if (logs.isNotEmpty() || downloads.isNotEmpty()) {
@@ -110,10 +110,7 @@ fun ActivityScreen(
                             onClick = onClearHistory,
                             modifier = Modifier.testTag("activity_clear_button")
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.DeleteSweep,
-                                contentDescription = "Clear activity history"
-                            )
+                            Icon(Icons.Rounded.DeleteSweep, contentDescription = "Clear activity history")
                         }
                     }
                 }
@@ -131,48 +128,42 @@ fun ActivityScreen(
                 }
             }
 
-            if (filter == ActivityFilter.ALL || filter == ActivityFilter.DOWNLOADS) {
-                if (downloads.isNotEmpty()) {
-                    item { SectionHeader("Recent APK Downloads") }
-                    items(downloads.take(10), key = { "dl_${it.id}" }) { record ->
-                        GlowCard {
+            if ((filter == ActivityFilter.ALL || filter == ActivityFilter.DOWNLOADS) && downloads.isNotEmpty()) {
+                item { SectionHeader("Downloads") }
+                item {
+                    GlowCard(contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp)) {
+                        val subset = downloads.take(12)
+                        subset.forEachIndexed { idx, record ->
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .size(38.dp)
-                                        .clip(CircleShape)
+                                        .size(32.dp)
+                                        .clip(RoundedCornerShape(8.dp))
                                         .background(
                                             if (record.status == "FAILED") GlowTheme.colors.errorContainer
-                                            else MaterialTheme.colorScheme.primaryContainer
+                                            else GlowTheme.colors.accentContainer
                                         ),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
                                         imageVector = if (record.status == "FAILED") Icons.Rounded.ErrorOutline else Icons.Rounded.CloudDownload,
                                         contentDescription = null,
-                                        tint = if (record.status == "FAILED") GlowTheme.colors.error else MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(20.dp)
+                                        tint = if (record.status == "FAILED") GlowTheme.colors.error else GlowTheme.colors.accent,
+                                        modifier = Modifier.size(16.dp)
                                     )
                                 }
                                 Spacer(Modifier.width(12.dp))
                                 Column(modifier = Modifier.weight(1f)) {
+                                    Text("${record.appName} ${record.versionTag}", style = MaterialTheme.typography.titleSmall)
                                     Text(
-                                        text = "${record.appName} ${record.versionTag}",
-                                        style = MaterialTheme.typography.titleSmall
-                                    )
-                                    Text(
-                                        text = "${record.apkName} • ${Formatters.formatBytes(record.fileSizeBytes)}",
+                                        text = record.errorMessage ?: "${record.verificationStatus} · ${Formatters.formatBytes(record.fileSizeBytes)}",
                                         style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1
-                                    )
-                                    Text(
-                                        text = record.errorMessage ?: "Verification: ${record.verificationStatus}",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = if (record.status == "FAILED") GlowTheme.colors.error else GlowTheme.colors.textTertiary
+                                        color = if (record.status == "FAILED") GlowTheme.colors.error else GlowTheme.colors.textTertiary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
                                 Text(
@@ -181,6 +172,9 @@ fun ActivityScreen(
                                     color = GlowTheme.colors.textTertiary
                                 )
                             }
+                            if (idx < subset.lastIndex) {
+                                HorizontalDivider(color = GlowTheme.colors.border.copy(alpha = 0.6f))
+                            }
                         }
                     }
                 }
@@ -188,59 +182,66 @@ fun ActivityScreen(
 
             if (filteredLogs.isNotEmpty()) {
                 item { SectionHeader("Timeline") }
-                items(filteredLogs, key = { "log_${it.id}" }) { log ->
-                    val event = ActivityEventType.fromId(log.eventType)
-                    val (bg, fg, icon) = when {
-                        log.isError -> Triple(GlowTheme.colors.errorContainer, GlowTheme.colors.error, Icons.Rounded.ErrorOutline)
-                        event == ActivityEventType.INSTALL_SUCCEEDED -> Triple(GlowTheme.colors.successContainer, GlowTheme.colors.success, Icons.Rounded.CheckCircle)
-                        event == ActivityEventType.VERIFICATION_PASSED -> Triple(GlowTheme.colors.successContainer, GlowTheme.colors.success, Icons.Rounded.VerifiedUser)
-                        else -> Triple(MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.primary, Icons.Rounded.Refresh)
-                    }
-                    GlowCard {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.Top
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(34.dp)
-                                    .clip(CircleShape)
-                                    .background(bg),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(18.dp))
+                item {
+                    GlowCard(contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp)) {
+                        filteredLogs.forEachIndexed { idx, log ->
+                            val event = ActivityEventType.fromId(log.eventType)
+                            val (bg, fg, icon) = when {
+                                log.isError -> Triple(GlowTheme.colors.errorContainer, GlowTheme.colors.error, Icons.Rounded.ErrorOutline)
+                                event == ActivityEventType.INSTALL_SUCCEEDED -> Triple(GlowTheme.colors.successContainer, GlowTheme.colors.success, Icons.Rounded.CheckCircle)
+                                event == ActivityEventType.VERIFICATION_PASSED -> Triple(GlowTheme.colors.successContainer, GlowTheme.colors.success, Icons.Rounded.VerifiedUser)
+                                else -> Triple(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.onSurfaceVariant, Icons.Rounded.Refresh)
                             }
-                            Spacer(Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
+                                verticalAlignment = Alignment.Top
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(30.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(bg),
+                                    contentAlignment = Alignment.Center
                                 ) {
-                                    Text(
-                                        text = log.appName ?: event.label,
-                                        style = MaterialTheme.typography.titleSmall
-                                    )
-                                    Text(
-                                        text = Formatters.formatRelativeTime(log.timestamp),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = GlowTheme.colors.textTertiary
-                                    )
+                                    Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(15.dp))
                                 }
-                                Spacer(Modifier.height(2.dp))
-                                Text(
-                                    text = log.message,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                if (!log.fromVersion.isNullOrBlank() || !log.toVersion.isNullOrBlank()) {
-                                    Spacer(Modifier.height(6.dp))
-                                    StatusPill(
-                                        label = "${log.fromVersion ?: "—"} → ${log.toVersion ?: "—"}",
-                                        containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                                Spacer(Modifier.width(12.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(
+                                            text = log.appName ?: event.label,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f).padding(end = 8.dp)
+                                        )
+                                        Text(
+                                            text = Formatters.formatRelativeTime(log.timestamp),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = GlowTheme.colors.textTertiary
+                                        )
+                                    }
+                                    Spacer(Modifier.height(2.dp))
+                                    Text(
+                                        text = log.message,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
+                                    if (!log.fromVersion.isNullOrBlank() || !log.toVersion.isNullOrBlank()) {
+                                        Spacer(Modifier.height(5.dp))
+                                        StatusPill(
+                                            label = "${log.fromVersion ?: "—"} → ${log.toVersion ?: "—"}",
+                                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
                                 }
+                            }
+                            if (idx < filteredLogs.lastIndex) {
+                                HorizontalDivider(color = GlowTheme.colors.border.copy(alpha = 0.6f))
                             }
                         }
                     }
@@ -254,17 +255,12 @@ fun ActivityScreen(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.History,
-                                contentDescription = null,
-                                tint = GlowTheme.colors.textTertiary,
-                                modifier = Modifier.size(36.dp)
-                            )
+                            Icon(Icons.Rounded.History, contentDescription = null, tint = GlowTheme.colors.textTertiary, modifier = Modifier.size(30.dp))
                             Spacer(Modifier.height(8.dp))
                             Text("No activity yet", style = MaterialTheme.typography.titleMedium)
-                            Spacer(Modifier.height(4.dp))
+                            Spacer(Modifier.height(2.dp))
                             Text(
-                                "Update checks, verified APK downloads, and installation outcomes will appear here.",
+                                "Discovery scans, downloads, and install outcomes appear here.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

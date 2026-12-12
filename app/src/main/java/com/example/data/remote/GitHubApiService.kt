@@ -25,6 +25,28 @@ interface GitHubApiService {
         @Header("If-None-Match") ifNoneMatch: String? = null
     ): Response<List<GitHubReleaseDto>>
 
+    @GET("repos/{owner}/{repo}")
+    suspend fun getRepository(
+        @Path("owner") owner: String,
+        @Path("repo") repo: String
+    ): Response<GitHubRepoDto>
+
+    @GET("repos/{owner}/{repo}/git/trees/{branch}")
+    suspend fun getTree(
+        @Path("owner") owner: String,
+        @Path("repo") repo: String,
+        @Path("branch") branch: String,
+        @Query("recursive") recursive: Int = 1
+    ): Response<GitHubTreeDto>
+
+    @GET("repos/{owner}/{repo}/contents/{path}")
+    suspend fun getContent(
+        @Path("owner") owner: String,
+        @Path("repo") repo: String,
+        @Path(value = "path", encoded = true) path: String,
+        @Query("ref") ref: String? = null
+    ): Response<GitHubContentDto>
+
     @Streaming
     @GET
     suspend fun downloadRaw(

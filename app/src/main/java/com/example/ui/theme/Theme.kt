@@ -16,6 +16,8 @@ import com.example.domain.AppearanceMode
 
 @Immutable
 data class GlowSemanticColors(
+    val accent: Color,
+    val accentContainer: Color,
     val success: Color,
     val successContainer: Color,
     val warning: Color,
@@ -23,111 +25,117 @@ data class GlowSemanticColors(
     val error: Color,
     val errorContainer: Color,
     val textTertiary: Color,
-    val cardBorder: Color,
+    val border: Color,
     val isDark: Boolean
 )
 
 val LocalGlowColors = staticCompositionLocalOf {
     GlowSemanticColors(
-        success = GlowSuccess,
-        successContainer = GlowSuccessBgLight,
-        warning = GlowWarning,
-        warningContainer = GlowWarningBgLight,
-        error = GlowError,
-        errorContainer = GlowErrorBgLight,
-        textTertiary = GlowLightTextTertiary,
-        cardBorder = GlowLightOutline,
-        isDark = false
+        accent = ObsidianAccent,
+        accentContainer = ObsidianAccentContainer,
+        success = StatusEmeraldDark,
+        successContainer = StatusEmeraldBgDark,
+        warning = StatusAmberDark,
+        warningContainer = StatusAmberBgDark,
+        error = StatusRoseDark,
+        errorContainer = StatusRoseBgDark,
+        textTertiary = ObsidianTextTertiary,
+        border = ObsidianBorder,
+        isDark = true
     )
 }
 
-private val LightColors = lightColorScheme(
-    primary = GlowLightPrimary,
-    onPrimary = Color.White,
-    primaryContainer = GlowLightPrimaryContainer,
-    onPrimaryContainer = GlowLightOnPrimaryContainer,
-    secondary = GlowLightSecondary,
-    onSecondary = Color.White,
-    secondaryContainer = GlowLightSecondaryContainer,
-    onSecondaryContainer = GlowLightSecondary,
-    background = GlowLightBackground,
-    onBackground = GlowLightTextPrimary,
-    surface = GlowLightSurface,
-    onSurface = GlowLightTextPrimary,
-    surfaceVariant = GlowLightSurfaceVariant,
-    onSurfaceVariant = GlowLightTextSecondary,
-    outline = GlowLightOutline,
-    outlineVariant = GlowLightOutline,
-    error = GlowError,
-    onError = Color.White,
-    errorContainer = GlowErrorBgLight,
-    onErrorContainer = GlowError
+private val DarkColors = darkColorScheme(
+    primary = ObsidianPrimary,
+    onPrimary = ObsidianOnPrimary,
+    primaryContainer = ObsidianAccentContainer,
+    onPrimaryContainer = ObsidianAccent,
+    secondary = ObsidianAccent,
+    onSecondary = ObsidianOnPrimary,
+    secondaryContainer = ObsidianSurfaceElevated,
+    onSecondaryContainer = ObsidianTextPrimary,
+    background = ObsidianBackground,
+    onBackground = ObsidianTextPrimary,
+    surface = ObsidianSurface,
+    onSurface = ObsidianTextPrimary,
+    surfaceVariant = ObsidianSurfaceElevated,
+    onSurfaceVariant = ObsidianTextSecondary,
+    outline = ObsidianBorder,
+    outlineVariant = ObsidianBorder,
+    error = StatusRoseDark,
+    onError = Color(0xFF1F080A),
+    errorContainer = StatusRoseBgDark,
+    onErrorContainer = StatusRoseDark
 )
 
-private val DarkColors = darkColorScheme(
-    primary = GlowDarkPrimary,
-    onPrimary = Color(0xFF04142B),
-    primaryContainer = GlowDarkPrimaryContainer,
-    onPrimaryContainer = GlowDarkOnPrimaryContainer,
-    secondary = GlowDarkSecondary,
-    onSecondary = Color(0xFF0D0F29),
-    secondaryContainer = GlowDarkSecondaryContainer,
-    onSecondaryContainer = GlowDarkSecondary,
-    background = GlowDarkBackground,
-    onBackground = GlowDarkTextPrimary,
-    surface = GlowDarkSurface,
-    onSurface = GlowDarkTextPrimary,
-    surfaceVariant = GlowDarkSurfaceVariant,
-    onSurfaceVariant = GlowDarkTextSecondary,
-    outline = GlowDarkOutline,
-    outlineVariant = GlowDarkOutline,
-    error = GlowErrorDark,
-    onError = Color(0xFF2B090C),
-    errorContainer = GlowErrorBgDark,
-    onErrorContainer = GlowErrorDark
+private val LightColors = lightColorScheme(
+    primary = AlabasterPrimary,
+    onPrimary = AlabasterOnPrimary,
+    primaryContainer = AlabasterAccentContainer,
+    onPrimaryContainer = AlabasterAccent,
+    secondary = AlabasterAccent,
+    onSecondary = Color.White,
+    secondaryContainer = AlabasterSurfaceElevated,
+    onSecondaryContainer = AlabasterTextPrimary,
+    background = AlabasterBackground,
+    onBackground = AlabasterTextPrimary,
+    surface = AlabasterSurface,
+    onSurface = AlabasterTextPrimary,
+    surfaceVariant = AlabasterSurfaceElevated,
+    onSurfaceVariant = AlabasterTextSecondary,
+    outline = AlabasterBorder,
+    outlineVariant = AlabasterBorder,
+    error = StatusRoseLight,
+    onError = Color.White,
+    errorContainer = StatusRoseBgLight,
+    onErrorContainer = StatusRoseLight
 )
 
 private val GlowShapes = Shapes(
-    small = RoundedCornerShape(10.dp),
-    medium = RoundedCornerShape(14.dp),
-    large = RoundedCornerShape(20.dp),
-    extraLarge = RoundedCornerShape(28.dp)
+    small = RoundedCornerShape(8.dp),
+    medium = RoundedCornerShape(12.dp),
+    large = RoundedCornerShape(16.dp),
+    extraLarge = RoundedCornerShape(20.dp)
 )
 
 @Composable
 fun GlowUpdaterTheme(
-    appearanceMode: AppearanceMode = AppearanceMode.SYSTEM,
+    appearanceMode: AppearanceMode = AppearanceMode.DARK,
     content: @Composable () -> Unit
 ) {
     val isDark = when (appearanceMode) {
-        AppearanceMode.SYSTEM -> isSystemInDarkTheme()
-        AppearanceMode.LIGHT -> false
         AppearanceMode.DARK -> true
+        AppearanceMode.LIGHT -> false
+        AppearanceMode.SYSTEM -> isSystemInDarkTheme()
     }
 
     val colorScheme = if (isDark) DarkColors else LightColors
     val semanticColors = if (isDark) {
         GlowSemanticColors(
-            success = GlowSuccessDark,
-            successContainer = GlowSuccessBgDark,
-            warning = GlowWarningDark,
-            warningContainer = GlowWarningBgDark,
-            error = GlowErrorDark,
-            errorContainer = GlowErrorBgDark,
-            textTertiary = GlowDarkTextTertiary,
-            cardBorder = GlowDarkOutline,
+            accent = ObsidianAccent,
+            accentContainer = ObsidianAccentContainer,
+            success = StatusEmeraldDark,
+            successContainer = StatusEmeraldBgDark,
+            warning = StatusAmberDark,
+            warningContainer = StatusAmberBgDark,
+            error = StatusRoseDark,
+            errorContainer = StatusRoseBgDark,
+            textTertiary = ObsidianTextTertiary,
+            border = ObsidianBorder,
             isDark = true
         )
     } else {
         GlowSemanticColors(
-            success = GlowSuccess,
-            successContainer = GlowSuccessBgLight,
-            warning = GlowWarning,
-            warningContainer = GlowWarningBgLight,
-            error = GlowError,
-            errorContainer = GlowErrorBgLight,
-            textTertiary = GlowLightTextTertiary,
-            cardBorder = GlowLightOutline,
+            accent = AlabasterAccent,
+            accentContainer = AlabasterAccentContainer,
+            success = StatusEmeraldLight,
+            successContainer = StatusEmeraldBgLight,
+            warning = StatusAmberLight,
+            warningContainer = StatusAmberBgLight,
+            error = StatusRoseLight,
+            errorContainer = StatusRoseBgLight,
+            textTertiary = AlabasterTextTertiary,
+            border = AlabasterBorder,
             isDark = false
         )
     }

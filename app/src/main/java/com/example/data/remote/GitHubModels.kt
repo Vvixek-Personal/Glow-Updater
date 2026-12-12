@@ -46,3 +46,43 @@ data class CatalogAppDto(
     @Json(name = "iconUrl") val iconUrl: String? = null,
     @Json(name = "verifiedIdentifiers") val verifiedIdentifiers: Boolean = false
 )
+
+@JsonClass(generateAdapter = true)
+data class GitHubRepoDto(
+    @Json(name = "id") val id: Long = 0L,
+    @Json(name = "name") val name: String = "",
+    @Json(name = "full_name") val fullName: String = "",
+    @Json(name = "description") val description: String? = null,
+    @Json(name = "private") val isPrivate: Boolean = false,
+    @Json(name = "default_branch") val defaultBranch: String = "main",
+    @Json(name = "html_url") val htmlUrl: String = "",
+    @Json(name = "owner") val owner: GitHubOwnerDto = GitHubOwnerDto()
+)
+
+@JsonClass(generateAdapter = true)
+data class GitHubOwnerDto(
+    @Json(name = "login") val login: String = "",
+    @Json(name = "avatar_url") val avatarUrl: String? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class GitHubContentDto(
+    @Json(name = "name") val name: String = "",
+    @Json(name = "path") val path: String = "",
+    @Json(name = "type") val type: String = "",
+    @Json(name = "content") val content: String? = null,
+    @Json(name = "encoding") val encoding: String? = null,
+    @Json(name = "download_url") val downloadUrl: String? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class GitHubTreeDto(
+    @Json(name = "truncated") val truncated: Boolean = false,
+    @Json(name = "tree") val tree: List<GitHubTreeNodeDto> = emptyList()
+)
+
+@JsonClass(generateAdapter = true)
+data class GitHubTreeNodeDto(
+    @Json(name = "path") val path: String = "",
+    @Json(name = "type") val type: String = ""
+)

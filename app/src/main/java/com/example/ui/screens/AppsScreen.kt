@@ -1,6 +1,8 @@
 package com.example.ui.screens
 
 import android.graphics.drawable.Drawable
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -9,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -20,14 +23,15 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.DownloadForOffline
+import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -54,7 +58,7 @@ import com.example.ui.theme.JetBrainsMonoFontFamily
 private enum class AppFilter(val label: String) {
     ALL("All"),
     INSTALLED("Installed"),
-    CATALOG("Not Installed")
+    CATALOG("Catalog")
 }
 
 @Composable
@@ -92,9 +96,7 @@ fun AppsScreen(
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .widthIn(max = 680.dp),
+            modifier = Modifier.fillMaxSize().widthIn(max = 680.dp),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -110,30 +112,63 @@ fun AppsScreen(
                             style = MaterialTheme.typography.displaySmall
                         )
                         Text(
-                            text = "${apps.count { it.isInstalled }} installed • ${apps.size} tracked",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            text = "${apps.count { it.isInstalled }} installed · ${apps.size} tracked",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = GlowTheme.colors.textTertiary
                         )
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        IconButton(
-                            onClick = onRefreshDiscovery,
-                            modifier = Modifier.testTag("apps_refresh_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Refresh,
-                                contentDescription = stringResource(R.string.cd_refresh)
+                    IconButton(
+                        onClick = onRefreshDiscovery,
+                        modifier = Modifier.testTag("apps_refresh_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Refresh,
+                            contentDescription = stringResource(R.string.cd_refresh)
+                        )
+                    }
+                }
+            }
+
+            // Prominent repository-first connect bar
+            item {
+                Surface(
+                    color = MaterialTheme.colorScheme.surface,
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(0.75.dp, GlowTheme.colors.accent.copy(alpha = 0.35f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(onClick = onAddRepository)
+                        .testTag("apps_add_repo_button")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Link,
+                            contentDescription = null,
+                            tint = GlowTheme.colors.accent,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Paste a GitHub repository URL",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "Auto-detects package ID, version, and APK releases",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        FilledTonalIconButton(
-                            onClick = onAddRepository,
-                            modifier = Modifier.testTag("apps_add_repo_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Add,
-                                contentDescription = stringResource(R.string.cd_add_app)
-                            )
-                        }
+                        Icon(
+                            imageVector = Icons.Rounded.Add,
+                            contentDescription = stringResource(R.string.cd_add_app),
+                            tint = GlowTheme.colors.accent,
+                            modifier = Modifier.size(20.dp)
+                        )
                     }
                 }
             }
@@ -142,13 +177,11 @@ fun AppsScreen(
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
-                    placeholder = { Text("Search apps, packages, or repos") },
-                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                    placeholder = { Text("Filter apps, packages, or repos") },
+                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
                     singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("apps_search_input")
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth().testTag("apps_search_input")
                 )
             }
 
@@ -165,9 +198,9 @@ fun AppsScreen(
             }
 
             if (installedList.isNotEmpty()) {
-                item { SectionHeader("Installed & Monitored (${installedList.size})") }
+                item { SectionHeader("Installed (${installedList.size})") }
                 items(installedList, key = { it.packageName }) { app ->
-                    ManagedAppCard(
+                    ManagedAppRowCard(
                         app = app,
                         drawableProvider = drawableProvider,
                         onClick = { onOpenDetail(app.packageName) }
@@ -176,9 +209,9 @@ fun AppsScreen(
             }
 
             if (catalogOnlyList.isNotEmpty()) {
-                item { SectionHeader("Glow Labs Catalog (${catalogOnlyList.size})") }
+                item { SectionHeader("Catalog & Remote (${catalogOnlyList.size})") }
                 items(catalogOnlyList, key = { "cat_${it.packageName}" }) { app ->
-                    ManagedAppCard(
+                    ManagedAppRowCard(
                         app = app,
                         drawableProvider = drawableProvider,
                         onClick = { onOpenDetail(app.packageName) }
@@ -196,7 +229,7 @@ fun AppsScreen(
                             Text("No matching apps", style = MaterialTheme.typography.titleMedium)
                             Spacer(Modifier.height(4.dp))
                             Text(
-                                "Try another filter or add a GitHub repository manually.",
+                                "Paste a GitHub URL above to auto-discover an Android app.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -209,13 +242,14 @@ fun AppsScreen(
 }
 
 @Composable
-private fun ManagedAppCard(
+private fun ManagedAppRowCard(
     app: ManagedAppEntity,
     drawableProvider: (String) -> Drawable?,
     onClick: () -> Unit
 ) {
     GlowCard(
         onClick = onClick,
+        contentPadding = PaddingValues(12.dp),
         modifier = Modifier.testTag("app_card_${app.packageName}")
     ) {
         Row(
@@ -227,7 +261,8 @@ private fun ManagedAppCard(
                 appName = app.displayName,
                 iconUrl = app.iconUrl,
                 drawableProvider = drawableProvider,
-                size = 50.dp
+                size = 44.dp,
+                cornerRadius = 11.dp
             )
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
@@ -238,7 +273,7 @@ private fun ManagedAppCard(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = app.packageName,
+                    text = "${app.owner}/${app.repo}",
                     style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -252,21 +287,21 @@ private fun ManagedAppCard(
                     val statusBadge = when (app.updateState) {
                         UpdateState.UPDATE_AVAILABLE.name -> Triple(
                             "Update ${app.latestTag ?: ""}".trim(),
-                            MaterialTheme.colorScheme.primaryContainer,
-                            MaterialTheme.colorScheme.primary
+                            GlowTheme.colors.accentContainer,
+                            GlowTheme.colors.accent
                         )
                         UpdateState.UP_TO_DATE.name -> Triple(
-                            app.installedVersionName ?: "Up to date",
+                            app.installedVersionName ?: "Current",
                             GlowTheme.colors.successContainer,
                             GlowTheme.colors.success
                         )
                         UpdateState.NOT_INSTALLED.name -> Triple(
-                            if (app.verifiedIdentifiers) "Not installed" else "Setup repo",
+                            if (app.verifiedIdentifiers) "Not installed" else "Needs repo",
                             MaterialTheme.colorScheme.surfaceVariant,
                             MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         UpdateState.ERROR.name -> Triple(
-                            "Check failed",
+                            "Check error",
                             GlowTheme.colors.errorContainer,
                             GlowTheme.colors.error
                         )
@@ -291,28 +326,20 @@ private fun ManagedAppCard(
                             else -> null
                         }
                     )
-                    Text(
-                        text = "${app.owner}/${app.repo}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = GlowTheme.colors.textTertiary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                if (app.lastCheckedAt != null) {
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        text = "Checked ${Formatters.formatRelativeTime(app.lastCheckedAt)}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = GlowTheme.colors.textTertiary
-                    )
+                    if (app.lastCheckedAt != null) {
+                        Text(
+                            text = Formatters.formatRelativeTime(app.lastCheckedAt),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = GlowTheme.colors.textTertiary
+                        )
+                    }
                 }
             }
             Icon(
                 imageVector = Icons.Rounded.ChevronRight,
                 contentDescription = null,
                 tint = GlowTheme.colors.textTertiary,
-                modifier = Modifier.size(20.dp)
+                modifier = Modifier.size(18.dp)
             )
         }
     }

@@ -73,13 +73,25 @@ KEY_PASSWORD=... \
 ./gradlew :app:assembleRelease
 ```
 
+## Repository-First Auto Discovery
+
+Paste any GitHub repository URL (`https://github.com/owner/repo` or `owner/repo`) from the Dashboard or Apps screen. Glow Updater automatically:
+1. Detects Android project structure (`build.gradle(.kts)`, `AndroidManifest.xml`, APK release assets).
+2. Extracts `applicationId`, `app_name`, `versionCode`, `versionName`, icon, and latest GitHub Release details.
+3. Prompts for a **GitHub Personal Access Token** (encrypted with Android Keystore AES-256-GCM) if the repository is private.
+4. Shows a confirmation sheet with any missing fields editable inline.
+
+## Persistent Release Signing
+
+See **[docs/SIGNING_AND_RELEASES.md](docs/SIGNING_AND_RELEASES.md)** for full instructions on configuring persistent GitHub Actions keystore secrets (`RELEASE_KEYSTORE_BASE64`, `RELEASE_STORE_PASSWORD`, `RELEASE_KEY_ALIAS`, `RELEASE_KEY_PASSWORD`, `EXPECTED_SIGNING_CERT_SHA256`), automatic previous-release certificate verification, and recovery steps if an app was previously installed with a temporary debug key.
+
 Never commit keystores or signing passwords to GitHub.
 
 ---
 
 ## Security & Distribution Notes
 
-- **No embedded GitHub tokens:** Only public repositories are queried directly from the device.
+- **Encrypted optional tokens:** Private repo PATs are encrypted locally via Android Keystore AES-256-GCM and sent exclusively to GitHub HTTPS hosts.
 - **Package visibility:** Uses targeted `<queries>` declarations in `AndroidManifest.xml` rather than `QUERY_ALL_PACKAGES` by default.
 - **`REQUEST_INSTALL_PACKAGES`:** Required for direct third-party APK update handoff via `PackageInstaller`. If distributing on Google Play, review Play's restricted-permission policy for self-updating/app-installer apps.
 - **WorkManager timing:** Periodic checks are best-effort and may be deferred by Android Doze and battery optimization.

@@ -47,6 +47,8 @@ class UpdaterRepository(
     private val context: Context,
     private val database: GlowUpdaterDatabase,
     private val apiService: GitHubApiService,
+    private val discoveryEngine: com.example.data.remote.GitHubDiscoveryEngine,
+    private val secureTokenStore: com.example.data.preferences.SecureTokenStore,
     private val moshi: Moshi,
     private val catalogManager: RemoteCatalogManager,
     private val discoveryService: AppDiscoveryService,
@@ -56,6 +58,101 @@ class UpdaterRepository(
     private val notificationHelper: NotificationHelper,
     val preferencesRepository: UserPreferencesRepository
 ) {
+    val hasGitHubToken: StateFlow<Boolean> = secureTokenStore.hasToken
+
+    fun saveGitHubToken(token: String) = secureTokenStore.saveToken(token)
+
+    fun clearGitHubToken() = secureTokenStore.clearToken()
+
+    suspend fun discoverRepository(rawUrl: String): com.example.data.remote.RepoDiscoveryResult =
+        discoveryEngine.discover(rawUrl)
+
+    suspend fun saveDiscoveredApp(
+        candidate: com.example.data.remote.DiscoveredAppCandidate,
+        packageNameOverride: String? = null,
+        displayNameOverride: String? = null,
+        channelOverride: ReleaseChannel? = null,
+        expectedSha256Override: String? = null
+    ): Result<ManagedAppEntity> = withContext(Dispatchers.IO) {
+        val pkg = (packageNameOverride ?: candidate.packageName).orEmpty().trim()
+        val name = (displayNameOverride ?: candidate.displayName).trim().ifBlank { candidate.repo }
+        val channel = channelOverride ?: candidate.channel
+
+        if (!Formatters.isValidPackageName(pkg)) {
+            return@withContext Result.failure(
+                IllegalArgumentException("Enter a valid Android package ID (e.g., com.example.app).")
+            )
+        }
+        val cleanSha = if (!expectedSha256Override.isNullOrBlank()) {
+            ChecksumExtractor.normalizeDigest(expectedSha256Override)
+                ?: return@withContext Result.failure(
+                    IllegalArgumentException("Expected SHA-256 must be 64 hexadecimal characters.")
+                )
+        } else null
+
+        val installed = discoveryService.queryInstalledPackage(pkg)
+        val existing = appDao.getByPackage(pkg)
+        val now = System.currentTimeMillis()
+        val initialState = computeUpdateState(
+            isInstalled = installed != null,
+            installedVersionName = installed?.versionName,
+            installedVersionCode = installed?.versionCode,
+            latestTag = candidate.latestTag,
+            latestApkUrl = candidate.latestApkUrl,
+            latestIsPreRelease = candidate.latestIsPreRelease,
+            channel = channel,
+            lastCheckedAt = if (candidate.latestTag != null) now else null,
+            lastError = null
+        )
+
+        val entity = (existing ?: ManagedAppEntity(
+            packageName = pkg,
+            displayName = name,
+            owner = candidate.owner,
+            repo = candidate.repo
+        )).copy(
+            displayName = name,
+            owner = candidate.owner,
+            repo = candidate.repo,
+            description = candidate.description ?: existing?.description,
+            iconUrl = candidate.iconUrl ?: existing?.iconUrl,
+            channel = channel.id,
+            enabled = true,
+            isCustom = true,
+            verifiedIdentifiers = true,
+            expectedSha256 = cleanSha ?: existing?.expectedSha256,
+            isInstalled = installed != null,
+            installedVersionName = installed?.versionName,
+            installedVersionCode = installed?.versionCode,
+            installedSignerSha256 = installed?.signerSha256,
+            latestTag = candidate.latestTag ?: existing?.latestTag,
+            latestReleaseName = candidate.latestTag ?: existing?.latestReleaseName,
+            latestReleaseNotes = candidate.latestReleaseNotes ?: existing?.latestReleaseNotes,
+            latestPublishedAt = candidate.latestPublishedAt ?: existing?.latestPublishedAt,
+            latestIsPreRelease = candidate.latestIsPreRelease,
+            latestApkName = candidate.latestApkName ?: existing?.latestApkName,
+            latestApkUrl = candidate.latestApkUrl ?: existing?.latestApkUrl,
+            latestApkSizeBytes = if (candidate.latestApkSizeBytes > 0L) candidate.latestApkSizeBytes else existing?.latestApkSizeBytes ?: -1L,
+            latestExpectedSha256 = candidate.latestExpectedSha256 ?: existing?.latestExpectedSha256,
+            updateState = initialState.name,
+            lastCheckedAt = if (candidate.latestTag != null) now else existing?.lastCheckedAt,
+            lastError = null
+        )
+
+        appDao.upsert(entity)
+        activityDao.insert(
+            ActivityLogEntity(
+                eventType = ActivityEventType.APP_DISCOVERED.id,
+                packageName = pkg,
+                appName = name,
+                toVersion = candidate.latestTag,
+                message = "Connected ${candidate.owner}/${candidate.repo} automatically."
+            )
+        )
+        // Fetch full release history cleanly right after connecting
+        checkSingleApp(pkg)
+        Result.success(appDao.getByPackage(pkg) ?: entity)
+    }
     private val appDao = database.managedAppDao()
     private val releaseDao = database.releaseRecordDao()
     private val downloadDao = database.downloadRecordDao()

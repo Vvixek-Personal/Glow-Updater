@@ -81,6 +81,13 @@ class GlowViewModel(application: Application) : AndroidViewModel(application) {
     private val _hasNotificationPermission = MutableStateFlow(notificationHelper.hasNotificationPermission())
     val hasNotificationPermission: StateFlow<Boolean> = _hasNotificationPermission.asStateFlow()
 
+    val hasGitHubToken: StateFlow<Boolean> = repository.hasGitHubToken
+
+    private val _discoveryState = MutableStateFlow<com.example.ui.components.RepoDiscoveryUiState>(
+        com.example.ui.components.RepoDiscoveryUiState.Idle
+    )
+    val discoveryState: StateFlow<com.example.ui.components.RepoDiscoveryUiState> = _discoveryState.asStateFlow()
+
     private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 16)
     val messages: SharedFlow<String> = _messages.asSharedFlow()
 
@@ -314,5 +321,70 @@ class GlowViewModel(application: Application) : AndroidViewModel(application) {
             repository.clearActivityHistory()
             _messages.tryEmit("Activity history cleared.")
         }
+    }
+
+    fun inspectRepository(rawUrl: String) {
+        viewModelScope.launch {
+            _discoveryState.value = com.example.ui.components.RepoDiscoveryUiState.Inspecting(rawUrl)
+            when (val result = repository.discoverRepository(rawUrl)) {
+                is com.example.data.remote.RepoDiscoveryResult.Discovered -> {
+                    _discoveryState.value = com.example.ui.components.RepoDiscoveryUiState.Discovered(result.candidate)
+                }
+                is com.example.data.remote.RepoDiscoveryResult.RequiresAuth -> {
+                    _discoveryState.value = com.example.ui.components.RepoDiscoveryUiState.RequiresAuth(
+                        owner = result.owner,
+                        repo = result.repo,
+                        reason = result.reason
+                    )
+                }
+                is com.example.data.remote.RepoDiscoveryResult.Error -> {
+                    _discoveryState.value = com.example.ui.components.RepoDiscoveryUiState.Error(result.message)
+                }
+            }
+        }
+    }
+
+    fun saveTokenAndRetryDiscovery(token: String, rawUrl: String) {
+        repository.saveGitHubToken(token)
+        inspectRepository(rawUrl)
+    }
+
+    fun confirmDiscoveredApp(
+        candidate: com.example.data.remote.DiscoveredAppCandidate,
+        packageNameOverride: String,
+        displayNameOverride: String,
+        channelOverride: ReleaseChannel,
+        expectedSha256: String?
+    ) {
+        viewModelScope.launch {
+            repository.saveDiscoveredApp(
+                candidate = candidate,
+                packageNameOverride = packageNameOverride,
+                displayNameOverride = displayNameOverride,
+                channelOverride = channelOverride,
+                expectedSha256Override = expectedSha256
+            )
+                .onSuccess {
+                    _discoveryState.value = com.example.ui.components.RepoDiscoveryUiState.Idle
+                    _messages.tryEmit("Connected ${it.displayName} (${it.owner}/${it.repo}).")
+                }
+                .onFailure {
+                    _messages.tryEmit(it.message ?: "Could not add repository.")
+                }
+        }
+    }
+
+    fun resetDiscovery() {
+        _discoveryState.value = com.example.ui.components.RepoDiscoveryUiState.Idle
+    }
+
+    fun saveGitHubToken(token: String) {
+        repository.saveGitHubToken(token)
+        _messages.tryEmit("GitHub token saved securely via Android Keystore.")
+    }
+
+    fun clearGitHubToken() {
+        repository.clearGitHubToken()
+        _messages.tryEmit("GitHub token removed.")
     }
 }

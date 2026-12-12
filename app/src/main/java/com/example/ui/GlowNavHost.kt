@@ -3,6 +3,7 @@ package com.example.ui
 import android.net.Uri
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -16,6 +17,7 @@ import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -50,6 +52,7 @@ import com.example.data.local.ManagedAppEntity
 import com.example.domain.ReleaseChannel
 import com.example.domain.UpdateState
 import com.example.ui.components.AddRepositoryDialog
+import com.example.ui.components.DiscoverRepositorySheet
 import com.example.ui.screens.ActivityScreen
 import com.example.ui.screens.AppDetailScreen
 import com.example.ui.screens.AppsScreen
@@ -101,6 +104,8 @@ fun GlowUpdaterRoot(
     val storageInfo by viewModel.storageInfo.collectAsStateWithLifecycle()
     val canInstallPackages by viewModel.canInstallPackages.collectAsStateWithLifecycle()
     val hasNotificationPermission by viewModel.hasNotificationPermission.collectAsStateWithLifecycle()
+    val hasGitHubToken by viewModel.hasGitHubToken.collectAsStateWithLifecycle()
+    val discoveryState by viewModel.discoveryState.collectAsStateWithLifecycle()
 
     if (!preferences.onboardingCompleted) {
         OnboardingScreen(
@@ -117,7 +122,7 @@ fun GlowUpdaterRoot(
     val showBottomBar = currentRoute in bottomTabs.map { it.route }
 
     var editingApp by remember { mutableStateOf<ManagedAppEntity?>(null) }
-    var showAddRepoDialog by remember { mutableStateOf(false) }
+    var showDiscoverSheet by remember { mutableStateOf(false) }
 
     val availableUpdateCount = remember(apps) {
         apps.count { it.isInstalled && it.updateState == UpdateState.UPDATE_AVAILABLE.name }
@@ -136,7 +141,24 @@ fun GlowUpdaterRoot(
         }
     }
 
-    if (showAddRepoDialog) {
+    // Repository-first auto-discovery bottom sheet for adding ANY GitHub repo
+    if (showDiscoverSheet) {
+        DiscoverRepositorySheet(
+            uiState = discoveryState,
+            hasToken = hasGitHubToken,
+            onInspectUrl = viewModel::inspectRepository,
+            onSaveTokenAndRetry = viewModel::saveTokenAndRetryDiscovery,
+            onConfirmCandidate = { candidate, pkg, name, channel, sha ->
+                viewModel.confirmDiscoveredApp(candidate, pkg, name, channel, sha)
+                showDiscoverSheet = false
+            },
+            onReset = viewModel::resetDiscovery,
+            onDismiss = { showDiscoverSheet = false }
+        )
+    }
+
+    // Edit existing repo entry dialog (only used from AppDetail -> Edit icon)
+    if (editingApp != null) {
         val visibleApps = remember { viewModel.getVisibleLaunchableApps() }
         AddRepositoryDialog(
             visibleApps = visibleApps,
@@ -146,14 +168,10 @@ fun GlowUpdaterRoot(
             initialRepo = editingApp?.repo.orEmpty(),
             initialChannel = ReleaseChannel.fromId(editingApp?.channel),
             initialSha256 = editingApp?.expectedSha256.orEmpty(),
-            isEditing = editingApp != null,
-            onDismiss = {
-                showAddRepoDialog = false
-                editingApp = null
-            },
+            isEditing = true,
+            onDismiss = { editingApp = null },
             onSubmit = { name, pkg, owner, repo, channel, sha ->
                 viewModel.addOrUpdateRepository(name, pkg, owner, repo, channel, sha)
-                showAddRepoDialog = false
                 editingApp = null
             }
         )
@@ -165,52 +183,55 @@ fun GlowUpdaterRoot(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         bottomBar = {
             if (showBottomBar) {
-                NavigationBar(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    tonalElevation = 0.dp
-                ) {
-                    bottomTabs.forEach { tab ->
-                        val selected = currentRoute == tab.route
-                        NavigationBarItem(
-                            selected = selected,
-                            onClick = {
-                                navController.navigate(tab.route) {
-                                    popUpTo(navController.graph.findStartDestination().id) {
-                                        saveState = true
-                                    }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
-                            },
-                            icon = {
-                                val iconVector = if (selected) tab.selectedIcon else tab.unselectedIcon
-                                if (tab.route == Routes.UPDATES && availableUpdateCount > 0) {
-                                    BadgedBox(
-                                        badge = {
-                                            Badge(
-                                                containerColor = MaterialTheme.colorScheme.primary,
-                                                contentColor = MaterialTheme.colorScheme.onPrimary
-                                            ) {
-                                                Text(availableUpdateCount.toString())
-                                            }
+                Column {
+                    HorizontalDivider(thickness = 0.75.dp, color = GlowTheme.colors.border)
+                    NavigationBar(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        tonalElevation = 0.dp
+                    ) {
+                        bottomTabs.forEach { tab ->
+                            val selected = currentRoute == tab.route
+                            NavigationBarItem(
+                                selected = selected,
+                                onClick = {
+                                    navController.navigate(tab.route) {
+                                        popUpTo(navController.graph.findStartDestination().id) {
+                                            saveState = true
                                         }
-                                    ) {
+                                        launchSingleTop = true
+                                        restoreState = true
+                                    }
+                                },
+                                icon = {
+                                    val iconVector = if (selected) tab.selectedIcon else tab.unselectedIcon
+                                    if (tab.route == Routes.UPDATES && availableUpdateCount > 0) {
+                                        BadgedBox(
+                                            badge = {
+                                                Badge(
+                                                    containerColor = GlowTheme.colors.accent,
+                                                    contentColor = MaterialTheme.colorScheme.onPrimary
+                                                ) {
+                                                    Text(availableUpdateCount.toString())
+                                                }
+                                            }
+                                        ) {
+                                            Icon(iconVector, contentDescription = stringResource(tab.labelRes))
+                                        }
+                                    } else {
                                         Icon(iconVector, contentDescription = stringResource(tab.labelRes))
                                     }
-                                } else {
-                                    Icon(iconVector, contentDescription = stringResource(tab.labelRes))
-                                }
-                            },
-                            label = { Text(stringResource(tab.labelRes)) },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = MaterialTheme.colorScheme.primary,
-                                selectedTextColor = MaterialTheme.colorScheme.primary,
-                                indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-                                unselectedIconColor = GlowTheme.colors.textTertiary,
-                                unselectedTextColor = GlowTheme.colors.textTertiary
-                            ),
-                            modifier = Modifier.testTag(tab.testTag)
-                        )
+                                },
+                                label = { Text(stringResource(tab.labelRes), style = MaterialTheme.typography.labelSmall) },
+                                colors = NavigationBarItemDefaults.colors(
+                                    selectedIconColor = MaterialTheme.colorScheme.onSurface,
+                                    selectedTextColor = MaterialTheme.colorScheme.onSurface,
+                                    indicatorColor = MaterialTheme.colorScheme.surfaceVariant,
+                                    unselectedIconColor = GlowTheme.colors.textTertiary,
+                                    unselectedTextColor = GlowTheme.colors.textTertiary
+                                ),
+                                modifier = Modifier.testTag(tab.testTag)
+                            )
+                        }
                     }
                 }
             }
@@ -219,15 +240,14 @@ fun GlowUpdaterRoot(
         NavHost(
             navController = navController,
             startDestination = Routes.UPDATES,
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding),
+            modifier = Modifier.fillMaxSize().padding(innerPadding),
             enterTransition = { fadeIn() },
             exitTransition = { fadeOut() }
         ) {
             composable(Routes.UPDATES) {
                 UpdatesScreen(
                     apps = apps,
+                    recentLogs = activityLogs,
                     downloads = activeDownloads,
                     isChecking = isChecking,
                     isUpdatingAll = isUpdatingAll,
@@ -240,9 +260,16 @@ fun GlowUpdaterRoot(
                     onCancelDownload = viewModel::cancelDownload,
                     onInstallApp = viewModel::installVerifiedApk,
                     onOpenDetail = { pkg -> navController.navigate(Routes.detail(pkg)) },
+                    onOpenActivity = {
+                        navController.navigate(Routes.ACTIVITY) {
+                            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    },
                     onAddRepository = {
-                        editingApp = null
-                        showAddRepoDialog = true
+                        viewModel.resetDiscovery()
+                        showDiscoverSheet = true
                     }
                 )
             }
@@ -253,8 +280,8 @@ fun GlowUpdaterRoot(
                     drawableProvider = viewModel::loadAppIcon,
                     onRefreshDiscovery = { viewModel.refreshPlatformState() },
                     onAddRepository = {
-                        editingApp = null
-                        showAddRepoDialog = true
+                        viewModel.resetDiscovery()
+                        showDiscoverSheet = true
                     },
                     onOpenDetail = { pkg -> navController.navigate(Routes.detail(pkg)) }
                 )
@@ -274,6 +301,7 @@ fun GlowUpdaterRoot(
                     preferences = preferences,
                     storageInfo = storageInfo,
                     hasNotificationPermission = hasNotificationPermission,
+                    hasGitHubToken = hasGitHubToken,
                     canInstallPackages = canInstallPackages,
                     isSyncingCatalog = isSyncingCatalog,
                     onAutoCheckChanged = viewModel::setAutoCheckEnabled,
@@ -282,13 +310,13 @@ fun GlowUpdaterRoot(
                     onWifiOnlyChanged = viewModel::setWifiOnlyDownloads,
                     onAppearanceChanged = viewModel::setAppearanceMode,
                     onDefaultChannelChanged = viewModel::setDefaultChannel,
+                    onSaveGitHubToken = viewModel::saveGitHubToken,
+                    onClearGitHubToken = viewModel::clearGitHubToken,
                     onSaveCatalogConfig = viewModel::saveCatalogConfig,
                     onSyncCatalogNow = viewModel::syncCatalogNow,
                     onClearApks = viewModel::clearCachedApks,
                     onOpenUnknownSources = {
-                        runCatching {
-                            context.startActivity(viewModel.buildUnknownSourcesSettingsIntent())
-                        }
+                        runCatching { context.startActivity(viewModel.buildUnknownSourcesSettingsIntent()) }
                     }
                 )
             }
@@ -313,16 +341,11 @@ fun GlowUpdaterRoot(
                     onCancelDownload = viewModel::cancelDownload,
                     onInstall = viewModel::installVerifiedApk,
                     onOpenUnknownSources = {
-                        runCatching {
-                            context.startActivity(viewModel.buildUnknownSourcesSettingsIntent())
-                        }
+                        runCatching { context.startActivity(viewModel.buildUnknownSourcesSettingsIntent()) }
                     },
                     onChannelChange = { channel -> viewModel.setAppChannel(pkg, channel) },
                     onEnabledChange = { enabled -> viewModel.setAppEnabled(pkg, enabled) },
-                    onEditRepo = {
-                        editingApp = app
-                        showAddRepoDialog = true
-                    },
+                    onEditRepo = { editingApp = app },
                     onRemoveApp = {
                         viewModel.removeApp(pkg)
                         navController.popBackStack()
