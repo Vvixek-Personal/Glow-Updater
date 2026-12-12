@@ -61,7 +61,7 @@ The bundled catalog (`app/src/main/assets/default_catalog.json`) prepares entrie
 - **WideQR Scanner**
 - **Glow Updater**
 
-> **Important:** Placeholder package IDs and repository names are flagged with `"verifiedIdentifiers": false`. Replace them with your actual production `applicationId`, GitHub `owner/repo`, and optional release signing-certificate SHA-256 fingerprint before publishing. You can also edit or add repositories directly inside the app via **Apps → +**.
+> **Glow Updater self-update is configured:** `com.glowlabs.updater` → `Vvixek-Personal/Glow-Updater`. The LUMA, Financer Pro, and WideQR entries are still marked with `"verifiedIdentifiers": false`; verify their real package IDs and repository slugs before relying on those entries. You can also edit or add repositories directly inside the app via **Apps → +**.
 
 ---
 
