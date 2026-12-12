@@ -47,27 +47,85 @@ jobs:
           set -euo pipefail
           git fetch --force --tags
 
+          latest_release_tag="$(gh release list --limit 1 --json tagName --jq '.[0].tagName // empty' 2>/dev/null || true)"
+          published_at="$(gh release list --limit 1 --json publishedAt --jq '.[0].publishedAt // empty' 2>/dev/null || true)"
+
+          next_release_tag() {
+            local previous="${1#v}"
+            if [[ "$previous" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
+              printf 'v%s.%s.%s' "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}" "$((10#${BASH_REMATCH[3]} + 1))"
+            else
+              printf 'v1.0.%s' "$GITHUB_RUN_NUMBER"
+            fi
+          }
+
           release_due=false
           release_tag=""
           source_changed=false
 
           if [[ "$EVENT_NAME" == "push" && "$GITHUB_REF" == refs/tags/v* ]]; then
-            # A manually pushed v* tag keeps the existing release workflow.
+            # Preserve manually pushed v* tags.
             release_due=true
             release_tag="$REF_NAME"
           elif [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
             release_tag="$INPUT_RELEASE_TAG"
             if [[ -z "$release_tag" ]]; then
-              release_tag="v1.0.${GITHUB_RUN_NUMBER}"
+              release_tag="$(next_release_tag "$latest_release_tag")"
             elif [[ "$release_tag" != v* ]]; then
               release_tag="v${release_tag}"
             fi
             release_due=true
           elif [[ "$EVENT_NAME" == "schedule" ]]; then
-            latest_info="$(gh release list --limit 1 --json tagName,publishedAt --jq 'if length > 0 then .[0].tagName + "\t" + .[0].publishedAt else "" end' 2>/dev/null || true)"
+            if [[ -n "$latest_release_tag" ]]; then
+              if git diff --quiet "${latest_release_tag}"..HEAD -- app/src app/build.gradle.kts build.gradle.kts settings.gradle.kts gradle gradle.properties; then
+                source_changed=false
+              else
+                source_changed=true
+              fi
 
-            if [[ -n "$latest_info" ]]; then
-              IFS=
+              if [[ -n "$published_at" && "$published_at" != "null" ]]; then
+                published_epoch="$(date -u -d "$published_at" +%s)"
+              else
+                published_epoch="$(git log -1 --format=%ct "$latest_release_tag")"
+              fi
+              age_seconds=$(( $(date -u +%s) - published_epoch ))
+            else
+              # First published release: build and publish once signing is configured.
+              source_changed=true
+              age_seconds=999999999
+            fi
+
+            if [[ "$source_changed" == "true" && "$age_seconds" -ge 1296000 ]]; then
+              release_due=true
+              release_tag="$(next_release_tag "$latest_release_tag")"
+            fi
+          fi
+
+          version_name="${release_tag#v}"
+          if [[ -z "$version_name" ]]; then
+            version_name="1.0.${GITHUB_RUN_NUMBER}"
+          fi
+          version_code="$GITHUB_RUN_NUMBER"
+
+          should_build=true
+          if [[ "$EVENT_NAME" == "schedule" && "$release_due" != "true" ]]; then
+            should_build=false
+          fi
+
+          echo "release_due=$release_due" >> "$GITHUB_OUTPUT"
+          echo "release_tag=$release_tag" >> "$GITHUB_OUTPUT"
+          echo "version_name=$version_name" >> "$GITHUB_OUTPUT"
+          echo "version_code=$version_code" >> "$GITHUB_OUTPUT"
+          echo "should_build=$should_build" >> "$GITHUB_OUTPUT"
+
+          {
+            echo "### Automatic release decision"
+            echo "- Latest published tag: ${latest_release_tag:-none}"
+            echo "- Android source changed since latest release: $source_changed"
+            echo "- New release due: $release_due"
+            echo "- Release tag: ${release_tag:-not scheduled}"
+            echo "- Build and test: $should_build"
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Set up JDK 17
         if: steps.release_plan.outputs.should_build == 'true'
