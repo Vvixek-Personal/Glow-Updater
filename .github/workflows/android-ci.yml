@@ -140,15 +140,19 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
 
       - name: Run unit and Robolectric tests
+        id: unit_tests
         run: ./gradlew :app:testDebugUnitTest
 
       - name: Assemble debug APK
+        id: debug_build
+        if: always()
         run: |
           ./gradlew :app:assembleDebug \
             -PversionCode="${{ needs.plan.outputs.version_code }}" \
             -PversionName="${{ needs.plan.outputs.version_name }}"
 
       - name: Upload debug APK artifact
+        if: always() && steps.debug_build.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
           name: glow-updater-debug-apk
