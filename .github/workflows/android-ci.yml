@@ -1,18 +1,18 @@
-name: Android CI & Verified Release
+name: Android CI & Verified APK Release
 
 on:
   push:
-    branches: [ main ]
-    tags: [ 'v*' ]
+    branches: [main]
+    tags: ['v*']
   pull_request:
-    branches: [ main ]
+    branches: [main]
   schedule:
-    # Check on the 1st and 16th; publish only if Android source changed and 15 days elapsed.
+    # Twice monthly, approximately every 15 days.
     - cron: '0 5 1,16 * *'
   workflow_dispatch:
     inputs:
       release_tag:
-        description: 'Optional release tag (e.g., v1.0.1); blank generates one automatically'
+        description: 'Optional release tag, e.g. v1.0.2. Leave blank to increment automatically.'
         required: false
         type: string
 
@@ -20,42 +20,42 @@ permissions:
   contents: write
 
 jobs:
-  verify:
-    name: Test & Debug Build
+  plan:
+    name: Plan build and release
     runs-on: ubuntu-latest
     outputs:
-      release_due: ${{ steps.release_plan.outputs.release_due }}
-      release_tag: ${{ steps.release_plan.outputs.release_tag }}
-      version_name: ${{ steps.release_plan.outputs.version_name }}
-      version_code: ${{ steps.release_plan.outputs.version_code }}
-      should_build: ${{ steps.release_plan.outputs.should_build }}
+      release_due: ${{ steps.plan.outputs.release_due }}
+      release_tag: ${{ steps.plan.outputs.release_tag }}
+      version_name: ${{ steps.plan.outputs.version_name }}
+      version_code: ${{ steps.plan.outputs.version_code }}
     steps:
-      - name: Checkout repository
+      - name: Checkout repository and tags
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
-      - name: Plan automatic release
-        id: release_plan
+      - name: Decide whether a release is due
+        id: plan
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           EVENT_NAME: ${{ github.event_name }}
           REF_NAME: ${{ github.ref_name }}
-          INPUT_RELEASE_TAG: ${{ github.event.inputs.release_tag || '' }}
+          INPUT_RELEASE_TAG: ${{ github.event.inputs.release_tag }}
         run: |
           set -euo pipefail
           git fetch --force --tags
 
-          latest_release_tag="$(gh release list --limit 1 --json tagName --jq '.[0].tagName // empty' 2>/dev/null || true)"
-          published_at="$(gh release list --limit 1 --json publishedAt --jq '.[0].publishedAt // empty' 2>/dev/null || true)"
+          latest_json="$(gh release list --limit 1 --json tagName,publishedAt 2>/dev/null || printf '[]')"
+          latest_tag="$(printf '%s' "$latest_json" | jq -r '.[0].tagName // empty')"
+          published_at="$(printf '%s' "$latest_json" | jq -r '.[0].publishedAt // empty')"
 
-          next_release_tag() {
+          next_tag() {
             local previous="${1#v}"
             if [[ "$previous" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
               printf 'v%s.%s.%s' "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}" "$((10#${BASH_REMATCH[3]} + 1))"
             else
-              printf 'v1.0.%s' "$GITHUB_RUN_NUMBER"
+              printf 'v1.0.1'
             fi
           }
 
@@ -64,106 +64,107 @@ jobs:
           source_changed=false
 
           if [[ "$EVENT_NAME" == "push" && "$GITHUB_REF" == refs/tags/v* ]]; then
-            # Preserve manually pushed v* tags.
             release_due=true
             release_tag="$REF_NAME"
           elif [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
+            release_due=true
             release_tag="$INPUT_RELEASE_TAG"
             if [[ -z "$release_tag" ]]; then
-              release_tag="$(next_release_tag "$latest_release_tag")"
+              release_tag="$(next_tag "$latest_tag")"
             elif [[ "$release_tag" != v* ]]; then
-              release_tag="v${release_tag}"
+              release_tag="v$release_tag"
             fi
-            release_due=true
           elif [[ "$EVENT_NAME" == "schedule" ]]; then
-            if [[ -n "$latest_release_tag" ]]; then
-              if git diff --quiet "${latest_release_tag}"..HEAD -- app/src app/build.gradle.kts build.gradle.kts settings.gradle.kts gradle gradle.properties; then
+            if [[ -n "$latest_tag" ]]; then
+              if git diff --quiet "$latest_tag"..HEAD -- app/src app/build.gradle.kts build.gradle.kts settings.gradle.kts gradle gradle.properties; then
                 source_changed=false
               else
                 source_changed=true
               fi
-
-              if [[ -n "$published_at" && "$published_at" != "null" ]]; then
-                published_epoch="$(date -u -d "$published_at" +%s)"
-              else
-                published_epoch="$(git log -1 --format=%ct "$latest_release_tag")"
-              fi
+              published_epoch="$(date -u -d "$published_at" +%s)"
               age_seconds=$(( $(date -u +%s) - published_epoch ))
             else
-              # First published release: build and publish once signing is configured.
-              source_changed=true
-              age_seconds=999999999
+              # First release: require Android source to have existed for at least 15 days.
+              last_source_commit="$(git log -1 --format=%ct -- app/src app/build.gradle.kts build.gradle.kts settings.gradle.kts gradle gradle.properties || true)"
+              if [[ -n "$last_source_commit" ]]; then
+                source_changed=true
+                age_seconds=$(( $(date -u +%s) - last_source_commit ))
+              else
+                age_seconds=0
+              fi
             fi
 
             if [[ "$source_changed" == "true" && "$age_seconds" -ge 1296000 ]]; then
               release_due=true
-              release_tag="$(next_release_tag "$latest_release_tag")"
+              release_tag="$(next_tag "$latest_tag")"
             fi
           fi
 
           version_name="${release_tag#v}"
           if [[ -z "$version_name" ]]; then
-            version_name="1.0.${GITHUB_RUN_NUMBER}"
+            version_name="1.0.$GITHUB_RUN_NUMBER"
           fi
           version_code="$GITHUB_RUN_NUMBER"
-
-          should_build=true
-          if [[ "$EVENT_NAME" == "schedule" && "$release_due" != "true" ]]; then
-            should_build=false
-          fi
 
           echo "release_due=$release_due" >> "$GITHUB_OUTPUT"
           echo "release_tag=$release_tag" >> "$GITHUB_OUTPUT"
           echo "version_name=$version_name" >> "$GITHUB_OUTPUT"
           echo "version_code=$version_code" >> "$GITHUB_OUTPUT"
-          echo "should_build=$should_build" >> "$GITHUB_OUTPUT"
 
           {
-            echo "### Automatic release decision"
-            echo "- Latest published tag: ${latest_release_tag:-none}"
-            echo "- Android source changed since latest release: $source_changed"
-            echo "- New release due: $release_due"
-            echo "- Release tag: ${release_tag:-not scheduled}"
-            echo "- Build and test: $should_build"
+            echo "### Release decision"
+            echo "- Latest release: ${latest_tag:-none}"
+            echo "- Android source changed: $source_changed"
+            echo "- Scheduled/manual release due: $release_due"
+            echo "- Release tag: ${release_tag:-none}"
+            echo "- APK versionCode: $version_code"
+            echo "- APK versionName: $version_name"
           } >> "$GITHUB_STEP_SUMMARY"
 
+  verify:
+    name: Test and build debug APK
+    needs: plan
+    if: ${{ github.event_name != 'schedule' || needs.plan.outputs.release_due == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
       - name: Set up JDK 17
-        if: steps.release_plan.outputs.should_build == 'true'
         uses: actions/setup-java@v4
         with:
           java-version: '17'
-          distribution: 'temurin'
+          distribution: temurin
 
-      - name: Setup Gradle
-        if: steps.release_plan.outputs.should_build == 'true'
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Run Unit & Robolectric Tests
-        if: steps.release_plan.outputs.should_build == 'true'
+      - name: Run unit and Robolectric tests
         run: ./gradlew :app:testDebugUnitTest
 
-      - name: Assemble Debug APK
-        if: steps.release_plan.outputs.should_build == 'true'
+      - name: Assemble debug APK
         run: |
           ./gradlew :app:assembleDebug \
-            -PversionCode="${{ steps.release_plan.outputs.version_code }}" \
-            -PversionName="${{ steps.release_plan.outputs.version_name }}"
+            -PversionCode="${{ needs.plan.outputs.version_code }}" \
+            -PversionName="${{ needs.plan.outputs.version_name }}"
 
-      - name: Upload Debug APK Artifact
-        if: steps.release_plan.outputs.should_build == 'true'
+      - name: Upload debug APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: glow-updater-debug-apk
           path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
 
   release:
-    name: Signed Release & Certificate Gate
-    needs: verify
-    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && needs.verify.outputs.release_due == 'true')
+    name: Sign, verify, and publish APK
+    needs: [plan, verify]
+    if: ${{ needs.plan.outputs.release_due == 'true' }}
     runs-on: ubuntu-latest
     env:
-      # Configure these in Repository -> Settings -> Secrets and variables -> Actions.
-      # For multiple apps in a monorepo, use app-specific secret names and pass them in a matrix.
       KEYSTORE_B64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
       STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
       KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
@@ -174,350 +175,96 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
           java-version: '17'
-          distribution: 'temurin'
+          distribution: temurin
 
-      - name: Setup Android SDK Build-Tools (for apksigner)
+      - name: Set up Android SDK
         uses: android-actions/setup-android@v3
 
-      - name: Setup Gradle
+      - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Require Persistent Release Keystore Secrets
+      - name: Require persistent release signing secrets
+        shell: bash
         run: |
-          if [ -z "$KEYSTORE_B64" ] || [ -z "$STORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASSWORD" ]; then
-            echo "::error::Missing persistent signing secrets (RELEASE_KEYSTORE_BASE64, RELEASE_STORE_PASSWORD, RELEASE_KEY_ALIAS, RELEASE_KEY_PASSWORD)."
-            echo "::error::Refusing to generate a temporary debug keystore because it breaks updates on installed devices."
+          if [[ -z "$KEYSTORE_B64" || -z "$STORE_PASSWORD" || -z "$KEY_ALIAS" || -z "$KEY_PASSWORD" ]]; then
+            echo "::error::Configure RELEASE_KEYSTORE_BASE64, RELEASE_STORE_PASSWORD, RELEASE_KEY_ALIAS, and RELEASE_KEY_PASSWORD in repository Actions secrets."
+            echo "::error::A temporary signing key is never generated because it would break future APK updates."
             exit 1
           fi
 
-      - name: Decode Persistent Keystore
+      - name: Decode persistent keystore
         run: |
           echo "$KEYSTORE_B64" | tr -d '[:space:]' | base64 --decode > "${RUNNER_TEMP}/release-keystore.jks"
           echo "KEYSTORE_PATH=${RUNNER_TEMP}/release-keystore.jks" >> "$GITHUB_ENV"
 
-      - name: Build Signed Release APK
+      - name: Build signed release APK
         run: |
           ./gradlew :app:assembleRelease \
-            -PversionCode="${{ needs.verify.outputs.version_code }}" \
-            -PversionName="${{ needs.verify.outputs.version_name }}" \
+            -PversionCode="${{ needs.plan.outputs.version_code }}" \
+            -PversionName="${{ needs.plan.outputs.version_name }}" \
             -Pandroid.injected.signing.store.file="$KEYSTORE_PATH" \
             -Pandroid.injected.signing.store.password="$STORE_PASSWORD" \
-            -Pandroid.injected.signing.key.alias="${KEY_ALIAS:-upload}" \
+            -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
             -Pandroid.injected.signing.key.password="$KEY_PASSWORD"
 
-      - name: Verify APK Signing Certificate Matches Persistent Identity
-        id: verify_cert
+      - name: Verify APK signing certificate and checksum
+        id: verify_apk
+        shell: bash
         run: |
-          APKSIGNER="$(find "${ANDROID_SDK_ROOT:-$ANDROID_HOME}/build-tools" -name apksigner | sort -V | tail -n 1)"
-          if [ -z "$APKSIGNER" ]; then
-            echo "::error::apksigner not found in Android SDK build-tools."
-            exit 1
+          set -euo pipefail
+          apksigner="$(find "${ANDROID_SDK_ROOT:-$ANDROID_HOME}/build-tools" -name apksigner | sort -V | tail -n 1)"
+          apk="$(find app/build/outputs/apk/release -name '*.apk' | head -n 1)"
+          [[ -n "$apksigner" && -n "$apk" ]] || { echo "::error::APK or apksigner not found"; exit 1; }
+
+          normalize() { echo "$1" | tr -d '[:space:]:' | tr '[:upper:]' '[:lower:]'; }
+          new_cert="$("$apksigner" verify --print-certs "$apk" | awk -F': ' '/Signer #1 certificate SHA-256 digest/{print $2; exit}')"
+          new_cert="$(normalize "$new_cert")"
+          [[ -n "$new_cert" ]] || { echo "::error::Could not read APK signer certificate"; exit 1; }
+
+          if [[ -n "$EXPECTED_CERT_SHA256" ]]; then
+            expected="$(normalize "$EXPECTED_CERT_SHA256")"
+            [[ "$new_cert" == "$expected" ]] || { echo "::error::Pinned signing certificate mismatch"; exit 1; }
           fi
 
-          NEW_APK="$(find app/build/outputs/apk/release -name '*.apk' | head -n 1)"
-          if [ -z "$NEW_APK" ]; then
-            echo "::error::No release APK found."
-            exit 1
-          fi
-
-          normalize() {
-            echo "$1" | tr -d '[:space:]:' | tr '[:upper:]' '[:lower:]'
-          }
-
-          NEW_CERT_RAW="$("$APKSIGNER" verify --print-certs "$NEW_APK" | awk -F': ' '/Signer #1 certificate SHA-256 digest/{print $2; exit}')"
-          NEW_CERT="$(normalize "$NEW_CERT_RAW")"
-          if [ -z "$NEW_CERT" ]; then
-            echo "::error::Could not read signing certificate SHA-256 from $NEW_APK."
-            exit 1
-          fi
-          echo "New APK certificate SHA-256: $NEW_CERT"
-
-          # Gate 1: Compare against pinned GitHub Secret EXPECTED_SIGNING_CERT_SHA256
-          if [ -n "$EXPECTED_CERT_SHA256" ]; then
-            EXPECTED_NORM="$(normalize "$EXPECTED_CERT_SHA256")"
-            if [ "$NEW_CERT" != "$EXPECTED_NORM" ]; then
-              echo "::error::SIGNING CERTIFICATE MISMATCH against EXPECTED_SIGNING_CERT_SHA256!"
-              echo "::error::Expected: $EXPECTED_NORM"
-              echo "::error::Actual:   $NEW_CERT"
-              exit 1
+          mkdir -p "${RUNNER_TEMP}/previous-release"
+          if gh release download --pattern '*.apk' --dir "${RUNNER_TEMP}/previous-release" 2>/dev/null; then
+            previous_apk="$(find "${RUNNER_TEMP}/previous-release" -name '*.apk' | head -n 1)"
+            if [[ -n "$previous_apk" ]]; then
+              previous_cert="$("$apksigner" verify --print-certs "$previous_apk" | awk -F': ' '/Signer #1 certificate SHA-256 digest/{print $2; exit}')"
+              [[ "$(normalize "$previous_cert")" == "$new_cert" ]] || { echo "::error::Signing certificate differs from previous release"; exit 1; }
             fi
-            echo "Matched EXPECTED_SIGNING_CERT_SHA256 secret."
           fi
 
-          # Gate 2: Compare against the latest previously published GitHub Release APK
-          mkdir -p "${RUNNER_TEMP}/prev-release"
-          if gh release download --pattern '*.apk' --dir "${RUNNER_TEMP}/prev-release" 2>/dev/null; then
-            PREV_APK="$(find "${RUNNER_TEMP}/prev-release" -name '*.apk' | head -n 1)"
-            if [ -n "$PREV_APK" ]; then
-              PREV_CERT_RAW="$("$APKSIGNER" verify --print-certs "$PREV_APK" | awk -F': ' '/Signer #1 certificate SHA-256 digest/{print $2; exit}')"
-              PREV_CERT="$(normalize "$PREV_CERT_RAW")"
-              echo "Previous release certificate SHA-256: $PREV_CERT"
-              if [ -n "$PREV_CERT" ] && [ "$NEW_CERT" != "$PREV_CERT" ]; then
-                echo "::error::SIGNING CERTIFICATE MISMATCH against previously published release APK!"
-                echo "::error::Previous: $PREV_CERT"
-                echo "::error::New:      $NEW_CERT"
-                echo "::error::Publishing aborted to prevent breaking updates for existing installations."
-                exit 1
-              fi
-              echo "Matched previous published release certificate."
-            fi
-          else
-            echo "No previous published release APK found (initial signed release)."
-          fi
-
-          # Compute APK file SHA-256 sidecar for Glow Updater integrity verification
-          APK_NAME="$(basename "$NEW_APK")"
-          FILE_SHA="$(sha256sum "$NEW_APK" | awk '{print $1}')"
-          echo "$FILE_SHA  $APK_NAME" > "app/build/outputs/apk/release/${APK_NAME}.sha256"
-
-          echo "apk_path=$NEW_APK" >> "$GITHUB_OUTPUT"
-          echo "apk_name=$APK_NAME" >> "$GITHUB_OUTPUT"
-          echo "file_sha256=$FILE_SHA" >> "$GITHUB_OUTPUT"
-          echo "cert_sha256=$NEW_CERT" >> "$GITHUB_OUTPUT"
+          apk_name="$(basename "$apk")"
+          file_sha="$(sha256sum "$apk" | awk '{print $1}')"
+          echo "$file_sha  $apk_name" > "${apk}.sha256"
+          echo "apk_path=$apk" >> "$GITHUB_OUTPUT"
+          echo "apk_name=$apk_name" >> "$GITHUB_OUTPUT"
+          echo "file_sha=$file_sha" >> "$GITHUB_OUTPUT"
+          echo "cert_sha=$new_cert" >> "$GITHUB_OUTPUT"
 
       - name: Publish GitHub Release
         env:
-          TAG: ${{ needs.verify.outputs.release_tag || github.event.inputs.release_tag || github.ref_name }}
-          APK_PATH: ${{ steps.verify_cert.outputs.apk_path }}
-          APK_NAME: ${{ steps.verify_cert.outputs.apk_name }}
-          FILE_SHA: ${{ steps.verify_cert.outputs.file_sha256 }}
-          CERT_SHA: ${{ steps.verify_cert.outputs.cert_sha256 }}
+          TAG: ${{ needs.plan.outputs.release_tag }}
+          APK_PATH: ${{ steps.verify_apk.outputs.apk_path }}
+          APK_NAME: ${{ steps.verify_apk.outputs.apk_name }}
+          FILE_SHA: ${{ steps.verify_apk.outputs.file_sha }}
+          CERT_SHA: ${{ steps.verify_apk.outputs.cert_sha }}
         run: |
-          if [ -z "$TAG" ] || [ "$TAG" = "main" ]; then
-            echo "::notice::No release tag provided; skipping release publish."
-            exit 0
-          fi
-          NOTES=$(printf 'SHA-256: `%s`\nSigner Cert SHA-256: `%s`\n\nFile: `%s`\n' "$FILE_SHA" "$CERT_SHA" "$APK_NAME")
+          notes="$(printf 'SHA-256: `%s`\nSigner certificate SHA-256: `%s`\n\nAPK: `%s`\n' "$FILE_SHA" "$CERT_SHA" "$APK_NAME")"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$APK_PATH" "${APK_PATH}.sha256" --clobber
           else
-            gh release create "$TAG" "$APK_PATH" "${APK_PATH}.sha256" \
-              --title "$TAG" \
-              --notes "$NOTES"
+            gh release create "$TAG" "$APK_PATH" "${APK_PATH}.sha256" --title "$TAG" --notes "$notes"
           fi
 
-      - name: Securely Clean Up Keystore
-        if: always()
-        run: rm -f "${RUNNER_TEMP}/release-keystore.jks"
-\t' read -r latest_tag published_at <<< "$latest_info"
-              if git diff --quiet "${latest_tag}"..HEAD -- app/src app/build.gradle.kts build.gradle.kts settings.gradle.kts gradle gradle.properties; then
-                source_changed=false
-              else
-                source_changed=true
-              fi
-
-              if [[ -n "$published_at" && "$published_at" != "null" ]]; then
-                published_epoch="$(date -u -d "$published_at" +%s)"
-              else
-                published_epoch="$(git log -1 --format=%ct "$latest_tag")"
-              fi
-              age_seconds=$(( $(date -u +%s) - published_epoch ))
-            else
-              # First release: no previous GitHub Release exists.
-              source_changed=true
-              age_seconds=999999999
-            fi
-
-            if [[ "$source_changed" == "true" && "$age_seconds" -ge 1296000 ]]; then
-              release_due=true
-              release_tag="v1.0.${GITHUB_RUN_NUMBER}"
-            fi
-          fi
-
-          version_name="${release_tag#v}"
-          if [[ -z "$version_name" ]]; then
-            version_name="1.0.${GITHUB_RUN_NUMBER}"
-          fi
-          version_code="$GITHUB_RUN_NUMBER"
-
-          should_build=true
-          if [[ "$EVENT_NAME" == "schedule" && "$release_due" != "true" ]]; then
-            should_build=false
-          fi
-
-          echo "release_due=$release_due" >> "$GITHUB_OUTPUT"
-          echo "release_tag=$release_tag" >> "$GITHUB_OUTPUT"
-          echo "version_name=$version_name" >> "$GITHUB_OUTPUT"
-          echo "version_code=$version_code" >> "$GITHUB_OUTPUT"
-          echo "should_build=$should_build" >> "$GITHUB_OUTPUT"
-
-          {
-            echo "### Automatic release decision"
-            echo "- Android source changed since latest release: $source_changed"
-            echo "- New release due: $release_due"
-            echo "- Release tag: ${release_tag:-not scheduled}"
-            echo "- Build and test: $should_build"
-          } >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
-        with:
-          java-version: '17'
-          distribution: 'temurin'
-
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
-
-      - name: Run Unit & Robolectric Tests
-        run: ./gradlew :app:testDebugUnitTest
-
-      - name: Assemble Debug APK
-        run: ./gradlew :app:assembleDebug
-
-      - name: Upload Debug APK Artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: glow-updater-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
-
-  release:
-    name: Signed Release & Certificate Gate
-    needs: verify
-    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
-    env:
-      # Configure these in Repository -> Settings -> Secrets and variables -> Actions.
-      # For multiple apps in a monorepo, use app-specific secret names and pass them in a matrix.
-      KEYSTORE_B64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
-      STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
-      KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
-      KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
-      EXPECTED_CERT_SHA256: ${{ secrets.EXPECTED_SIGNING_CERT_SHA256 }}
-      GH_TOKEN: ${{ github.token }}
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
-        with:
-          java-version: '17'
-          distribution: 'temurin'
-
-      - name: Setup Android SDK Build-Tools (for apksigner)
-        uses: android-actions/setup-android@v3
-
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
-
-      - name: Require Persistent Release Keystore Secrets
-        run: |
-          if [ -z "$KEYSTORE_B64" ] || [ -z "$STORE_PASSWORD" ] || [ -z "$KEY_PASSWORD" ]; then
-            echo "::error::Missing persistent signing secrets (RELEASE_KEYSTORE_BASE64, RELEASE_STORE_PASSWORD, RELEASE_KEY_PASSWORD)."
-            echo "::error::Refusing to generate a temporary debug keystore because it breaks updates on installed devices."
-            exit 1
-          fi
-
-      - name: Decode Persistent Keystore
-        run: |
-          echo "$KEYSTORE_B64" | tr -d '[:space:]' | base64 --decode > "${RUNNER_TEMP}/release-keystore.jks"
-          echo "KEYSTORE_PATH=${RUNNER_TEMP}/release-keystore.jks" >> "$GITHUB_ENV"
-
-      - name: Build Signed Release APK
-        run: |
-          ./gradlew :app:assembleRelease \
-            -Pandroid.injected.signing.store.file="$KEYSTORE_PATH" \
-            -Pandroid.injected.signing.store.password="$STORE_PASSWORD" \
-            -Pandroid.injected.signing.key.alias="${KEY_ALIAS:-upload}" \
-            -Pandroid.injected.signing.key.password="$KEY_PASSWORD"
-
-      - name: Verify APK Signing Certificate Matches Persistent Identity
-        id: verify_cert
-        run: |
-          APKSIGNER="$(find "${ANDROID_SDK_ROOT:-$ANDROID_HOME}/build-tools" -name apksigner | sort -V | tail -n 1)"
-          if [ -z "$APKSIGNER" ]; then
-            echo "::error::apksigner not found in Android SDK build-tools."
-            exit 1
-          fi
-
-          NEW_APK="$(find app/build/outputs/apk/release -name '*.apk' | head -n 1)"
-          if [ -z "$NEW_APK" ]; then
-            echo "::error::No release APK found."
-            exit 1
-          fi
-
-          normalize() {
-            echo "$1" | tr -d '[:space:]:' | tr '[:upper:]' '[:lower:]'
-          }
-
-          NEW_CERT_RAW="$("$APKSIGNER" verify --print-certs "$NEW_APK" | awk -F': ' '/Signer #1 certificate SHA-256 digest/{print $2; exit}')"
-          NEW_CERT="$(normalize "$NEW_CERT_RAW")"
-          if [ -z "$NEW_CERT" ]; then
-            echo "::error::Could not read signing certificate SHA-256 from $NEW_APK."
-            exit 1
-          fi
-          echo "New APK certificate SHA-256: $NEW_CERT"
-
-          # Gate 1: Compare against pinned GitHub Secret EXPECTED_SIGNING_CERT_SHA256
-          if [ -n "$EXPECTED_CERT_SHA256" ]; then
-            EXPECTED_NORM="$(normalize "$EXPECTED_CERT_SHA256")"
-            if [ "$NEW_CERT" != "$EXPECTED_NORM" ]; then
-              echo "::error::SIGNING CERTIFICATE MISMATCH against EXPECTED_SIGNING_CERT_SHA256!"
-              echo "::error::Expected: $EXPECTED_NORM"
-              echo "::error::Actual:   $NEW_CERT"
-              exit 1
-            fi
-            echo "Matched EXPECTED_SIGNING_CERT_SHA256 secret."
-          fi
-
-          # Gate 2: Compare against the latest previously published GitHub Release APK
-          mkdir -p "${RUNNER_TEMP}/prev-release"
-          if gh release download --pattern '*.apk' --dir "${RUNNER_TEMP}/prev-release" 2>/dev/null; then
-            PREV_APK="$(find "${RUNNER_TEMP}/prev-release" -name '*.apk' | head -n 1)"
-            if [ -n "$PREV_APK" ]; then
-              PREV_CERT_RAW="$("$APKSIGNER" verify --print-certs "$PREV_APK" | awk -F': ' '/Signer #1 certificate SHA-256 digest/{print $2; exit}')"
-              PREV_CERT="$(normalize "$PREV_CERT_RAW")"
-              echo "Previous release certificate SHA-256: $PREV_CERT"
-              if [ -n "$PREV_CERT" ] && [ "$NEW_CERT" != "$PREV_CERT" ]; then
-                echo "::error::SIGNING CERTIFICATE MISMATCH against previously published release APK!"
-                echo "::error::Previous: $PREV_CERT"
-                echo "::error::New:      $NEW_CERT"
-                echo "::error::Publishing aborted to prevent breaking updates for existing installations."
-                exit 1
-              fi
-              echo "Matched previous published release certificate."
-            fi
-          else
-            echo "No previous published release APK found (initial signed release)."
-          fi
-
-          # Compute APK file SHA-256 sidecar for Glow Updater integrity verification
-          APK_NAME="$(basename "$NEW_APK")"
-          FILE_SHA="$(sha256sum "$NEW_APK" | awk '{print $1}')"
-          echo "$FILE_SHA  $APK_NAME" > "app/build/outputs/apk/release/${APK_NAME}.sha256"
-
-          echo "apk_path=$NEW_APK" >> "$GITHUB_OUTPUT"
-          echo "apk_name=$APK_NAME" >> "$GITHUB_OUTPUT"
-          echo "file_sha256=$FILE_SHA" >> "$GITHUB_OUTPUT"
-          echo "cert_sha256=$NEW_CERT" >> "$GITHUB_OUTPUT"
-
-      - name: Publish GitHub Release
-        env:
-          TAG: ${{ github.event.inputs.release_tag || github.ref_name }}
-          APK_PATH: ${{ steps.verify_cert.outputs.apk_path }}
-          APK_NAME: ${{ steps.verify_cert.outputs.apk_name }}
-          FILE_SHA: ${{ steps.verify_cert.outputs.file_sha256 }}
-          CERT_SHA: ${{ steps.verify_cert.outputs.cert_sha256 }}
-        run: |
-          if [ -z "$TAG" ] || [ "$TAG" = "main" ]; then
-            echo "::notice::No release tag provided; skipping release publish."
-            exit 0
-          fi
-          NOTES=$(printf 'SHA-256: `%s`\nSigner Cert SHA-256: `%s`\n\nFile: `%s`\n' "$FILE_SHA" "$CERT_SHA" "$APK_NAME")
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "$APK_PATH" "${APK_PATH}.sha256" --clobber
-          else
-            gh release create "$TAG" "$APK_PATH" "${APK_PATH}.sha256" \
-              --title "$TAG" \
-              --notes "$NOTES"
-          fi
-
-      - name: Securely Clean Up Keystore
+      - name: Clean up release keystore
         if: always()
         run: rm -f "${RUNNER_TEMP}/release-keystore.jks"
