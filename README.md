@@ -95,9 +95,11 @@ Paste any GitHub repository URL (`https://github.com/owner/repo` or `owner/repo`
 3. Prompts for a **GitHub Personal Access Token** (encrypted with Android Keystore AES-256-GCM) if the repository is private.
 4. Shows a confirmation sheet with any missing fields editable inline.
 
-## Persistent Release Signing
+## Release signing and certificate continuity
 
-See **[docs/SIGNING_AND_RELEASES.md](docs/SIGNING_AND_RELEASES.md)** for full instructions on configuring persistent GitHub Actions keystore secrets (`RELEASE_KEYSTORE_BASE64`, `RELEASE_STORE_PASSWORD`, `RELEASE_KEY_ALIAS`, `RELEASE_KEY_PASSWORD`, `EXPECTED_SIGNING_CERT_SHA256`), automatic previous-release certificate verification, and recovery steps if an app was previously installed with a temporary debug key.
+See **[docs/SIGNING_AND_RELEASES.md](docs/SIGNING_AND_RELEASES.md)** for guidance on keeping a permanent APK signing key, checking certificate fingerprints and avoiding update failures caused by signing-key changes.
+
+The current GitHub Actions workflow is a verification and debug-build workflow only. It does not read release-signing secrets, sign a distributable release APK or publish GitHub Releases. The guide explains the local signing configuration for a release build; keep keystores and passwords outside the repository.
 
 Never commit keystores or signing passwords to GitHub.
 
@@ -119,14 +121,22 @@ Copyright © Glow Labs — Vivek Singh.
 
 ---
 
-## Automatic APK Builds & Releases
+## Continuous integration and releases
 
-The `.github/workflows/android-ci.yml` workflow builds and tests the app on pushes and pull requests. It also checks on the **1st and 16th of each month** (approximately every 15 days). A scheduled signed release is created only when Android source/build files have changed since the previous GitHub Release and at least 15 days have passed.
+The workflow at [`.github/workflows/android-ci.yml`](.github/workflows/android-ci.yml) runs on pushes to `main`, pull requests targeting `main`, and manual **workflow_dispatch** runs. It:
 
-Manual releases remain available by pushing a `v*` tag or running the workflow from **Actions → Android CI & Verified Release → Run workflow**. A manual run without a tag generates one automatically.
+1. Sets up JDK 17 and Gradle.
+2. Runs unit and Robolectric tests with `./gradlew :app:testDebugUnitTest`.
+3. Builds a debug APK with `./gradlew :app:assembleDebug`.
+4. Uploads the APK as the `glow-updater-debug-apk` workflow artifact for 14 days.
 
-### Release signing secrets
+This CI workflow does **not** run on a schedule, create version tags, build a signed release APK or publish GitHub Releases. Previously published releases are not changed by CI or by this README update. For a manually signed release build, supply the persistent signing credentials locally and run:
 
-The release job uses the persistent signing secrets documented in [SIGNING_AND_RELEASES.md](docs/SIGNING_AND_RELEASES.md). It refuses to publish with a temporary key and checks the APK certificate against the pinned fingerprint and previous release. Keep the same keystore for every version.
+```bash
+KEYSTORE_PATH=/path/to/upload.jks \
+STORE_PASSWORD='your-keystore-password' \
+KEY_PASSWORD='your-key-password' \
+./gradlew :app:assembleRelease
+```
 
-The workflow sets a monotonically increasing `versionCode` from the GitHub Actions run number and derives `versionName` from the generated or manually supplied release tag, so newly published APKs can be accepted as updates by Android.
+The release signing configuration uses the `upload` key alias. Verify the output APK's certificate before distributing it, and keep the same signing key for every update to an installed app.
