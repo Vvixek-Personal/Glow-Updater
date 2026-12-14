@@ -12,11 +12,11 @@ If a GitHub Actions workflow generates a fresh debug keystore on each run, every
 
 ---
 
-## Setting Up Persistent Signing for Every App Repo
+## Preparing a persistent release key
 
-### 1. Create or locate your app's permanent keystore
+### 1. Create or locate the permanent keystore
 
-Keep **one permanent keystore per app** (or a single documented Glow Labs release keystore with separate key aliases per app). Back it up offline in a password manager.
+Keep one permanent keystore for this app and back it up securely outside the repository.
 
 ```bash
 keytool -genkeypair -v \
@@ -25,54 +25,52 @@ keytool -genkeypair -v \
   -alias upload
 ```
 
-### 2. Inspect the certificate SHA-256 fingerprint
+Do not generate a new key for each update. Losing the original key can prevent Android from accepting a future APK as an in-place update.
+
+### 2. Inspect the certificate fingerprint
 
 ```bash
 keytool -list -v -keystore release-app.jks -alias upload | grep SHA256
-# Or inspect an already-published APK:
+# Or inspect an APK that has already been published:
 apksigner verify --print-certs existing-release.apk
 ```
 
-Strip colons and lowercase when storing in `EXPECTED_SIGNING_CERT_SHA256`.
+Keep a record of the SHA-256 certificate fingerprint so every future release can be checked against it.
 
-### 3. Add GitHub Actions Secrets (per repository)
+### 3. Configure a local release build
 
-Never commit `.jks` files or passwords to Git. In each repository go to **Settings → Secrets and variables → Actions** and add:
+The app's Gradle release signing configuration reads these environment variables:
 
-| Secret | Value |
+| Variable | Purpose |
 | --- | --- |
-| `RELEASE_KEYSTORE_BASE64` | Output of `base64 -w 0 release-app.jks` (or `base64 -i release-app.jks \| tr -d '\n'` on macOS) |
-| `RELEASE_STORE_PASSWORD` | Keystore password |
-| `RELEASE_KEY_ALIAS` | Key alias (e.g., `upload`) |
-| `RELEASE_KEY_PASSWORD` | Key password |
-| `EXPECTED_SIGNING_CERT_SHA256` | Permanent certificate SHA-256 hex digest |
+| `KEYSTORE_PATH` | Path to the persistent `.jks` or `.keystore` file |
+| `STORE_PASSWORD` | Keystore password |
+| `KEY_PASSWORD` | Password for the `upload` key alias |
 
-For multi-app repositories, use app-prefixed secrets (e.g., `LUMA_KEYSTORE_BASE64`, `FINANCER_KEYSTORE_BASE64`) and map them into the same job env variables via a matrix.
+Keep these values in a password manager or a secure local environment. Do not commit signing credentials or keystore files to GitHub.
 
-### 4. Automated CI Certificate Gate
+### 4. Verify the APK before distribution
 
-`.github/workflows/android-ci.yml` refuses to publish a release unless:
-1. All persistent keystore secrets exist (it **never** falls back to generating a temporary keystore).
-2. The new APK's signer SHA-256 matches `EXPECTED_SIGNING_CERT_SHA256` (when set).
-3. The new APK's signer SHA-256 matches the **previously published GitHub Release APK** (when one exists).
-4. A matching `.sha256` sidecar checksum file is generated and attached alongside the APK.
+Build the signed APK with the local release configuration, then verify it:
+
+```bash
+KEYSTORE_PATH=/path/to/release-app.jks \
+STORE_PASSWORD='your-keystore-password' \
+KEY_PASSWORD='your-key-password' \
+./gradlew :app:assembleRelease
+
+apksigner verify --verbose --print-certs \
+  app/build/outputs/apk/release/app-release.apk
+```
+
+Compare the reported certificate fingerprint with the one used by the previously distributed version. Do not distribute an APK signed with a different key as an in-place update.
 
 ---
 
-## Recovery If an App Was Installed With a Temporary Key
+## Current GitHub Actions behavior
 
-If the original signing keystore used to build the currently installed APK is **permanently lost**, Android **cannot** update that installation with a new key—not even with rootless workarounds.
+The active workflow is `.github/workflows/android-ci.yml`. It runs on pushes to `main`, pull requests targeting `main`, and manual workflow-dispatch events. It runs unit and Robolectric tests, assembles a debug APK, and uploads the `glow-updater-debug-apk` artifact for 14 days.
 
-**Recovery options:**
-1. **Preferred (if the original keystore still exists):** Locate the original `.jks` file (or local Android Studio `~/.android/debug.keystore` if it was a local debug install), upload it to `RELEASE_KEYSTORE_BASE64`, and re-cut the release.
-2. **If the original key is permanently lost:**
-   - Configure a permanent release keystore in GitHub Secrets first.
-   - Publish a new signed release with that permanent keystore.
-   - On affected devices: **back up user data**, uninstall the old incompatible build **once**, and install the new permanently signed build. All future updates will work seamlessly.
+The current workflow does **not** run on a schedule, create version tags, access release-signing secrets, verify a release certificate or publish GitHub Releases. Previously published releases and assets are not modified by this CI workflow.
 
-
-## Automatic 15-day release checks
-
-The repository workflow checks for a release on the 1st and 16th of each month. It compares Android source/build files with the latest published GitHub Release and publishes only when source changes exist and at least 15 days have elapsed since that release. Pushes and pull requests still run the normal test/debug build; a scheduled run with no eligible source changes exits without publishing an APK.
-
-A manual workflow run can publish immediately. Leave the release tag blank to let the workflow generate a versioned tag automatically. Every release uses a higher CI-derived `versionCode` and the same persistent signing secrets described above.
+A CI debug APK is a test build. Do not use it as an update to an installed release-signed copy of the app.
