@@ -9,6 +9,9 @@
   <img src="https://img.shields.io/github/issues/Vvixek-Personal/Glow-Updater?style=for-the-badge&logo=github&label=issues" alt="Open issues" />
   <img src="https://img.shields.io/github/last-commit/Vvixek-Personal/Glow-Updater/main?style=for-the-badge&logo=github&label=last%20commit" alt="Last commit" />
   <img src="https://img.shields.io/github/contributors/Vvixek-Personal/Glow-Updater?style=for-the-badge&logo=github&label=contributors" alt="Contributors" />
+
+  <img src="https://img.shields.io/github/repo-size/Vvixek-Personal/Glow-Updater?style=for-the-badge&label=repo%20size" alt="Repository size" />
+  <img src="https://img.shields.io/github/languages/top/Vvixek-Personal/Glow-Updater?style=for-the-badge&label=primary%20language" alt="Primary language" />
 </p>
 <!-- GLOW-LABS-README-HERO:END -->
 
@@ -140,3 +143,14 @@ KEY_PASSWORD='your-key-password' \
 ```
 
 The release signing configuration uses the `upload` key alias. Verify the output APK's certificate before distributing it, and keep the same signing key for every update to an installed app.
+
+## Maintainer & project links
+
+Built by **Vivek Singh** · **Glow Labs**.
+
+- **Repository:** [Glow-Updater](https://github.com/Vvixek-Personal/Glow-Updater)
+- **Issues and feedback:** [Open an issue](https://github.com/Vvixek-Personal/Glow-Updater/issues)
+- **Releases:** [View all releases](https://github.com/Vvixek-Personal/Glow-Updater/releases)
+- **GitHub profile:** [@Vvixek-Personal](https://github.com/Vvixek-Personal)
+
+© 2026 Vivek Singh · Glow Labs.
