@@ -193,3 +193,11 @@ For each app, make sure the configured package ID and signing identity match the
   <a href="https://github.com/Vvixek-Personal/Glow-Updater/issues">Feedback and issues</a>
   <br><sub>README reviewed against the main branch · 26 December 2026</sub>
 </div>
+
+---
+
+## Additional update workflow guidance
+
+A user-directed update flow should let people select an installed app, enter or choose its update source, review release information and decide whether to download or install the APK. Compare package identifiers and version information before presenting an update as compatible. Android also requires a compatible signing certificate; matching app names alone are not sufficient.
+
+Test unavailable releases, invalid APKs, interrupted downloads, cancellation and Android install-permission restrictions. Show the source and release details before installation, never silently replace apps, and keep repository credentials out of the client. Explain clearly when network checks occur.
